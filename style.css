@@ -1,0 +1,46 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+}
+
+/* ---- Live tuning panel (debug only) ---- */
+#tuner {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  max-height: calc(100% - 16px);
+  width: 260px;
+  overflow-y: auto;
+  background: rgba(10, 12, 28, 0.92);
+  color: #e8e8ff;
+  font: 12px/1.3 system-ui, sans-serif;
+  border: 1px solid #3df5ff55;
+  border-radius: 8px;
+  padding: 8px 10px;
+  z-index: 10;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#tuner h3 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #3df5ff; }
+#tuner label { display: grid; grid-template-columns: 1fr 70px; gap: 4px; align-items: center; margin: 3px 0; }
+#tuner input[type=range] { grid-column: 1 / -1; width: 100%; }
+#tuner input[type=number] { width: 66px; background: #1c2147; color: #fff; border: 1px solid #444a80; border-radius: 4px; }
+#tuner input[type=color] { width: 66px; height: 22px; border: none; background: none; padding: 0; }
+#tuner button { margin: 6px 6px 0 0; background: #ff4fa3; color: #fff; border: 0; border-radius: 4px; padding: 5px 8px; font-weight: 700; cursor: pointer; }
