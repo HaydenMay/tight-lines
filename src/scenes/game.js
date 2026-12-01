@@ -14,11 +14,12 @@ import { Spots } from '../fishing/spots.js';
 import { rollCatch, fishValue } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
+import { drawLodgeArt, villager } from '../fishing/lodgeArt.js';
 import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, itemLabel, matchBundle } from '../fishing/lodge.js';
 import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
-  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawLodgeBuilding, drawRival, drawFishSide, drawBoat,
+  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival, drawFishSide, drawBoat,
 } from '../fishing/draw.js';
 
 const T = () => CONFIG.tuning;
@@ -43,7 +44,46 @@ function rodTip(facing = player.facing) {
   return { x: hx + fx_ * 62, y: hy + fy_ * 62 };
 }
 function ripple(x, y, max = 60, life = 0.9) { ripples.push({ x, y, max, life, maxLife: life }); }
-const nearShop = () => Math.hypot(player.x - SHOP.door.x, player.y - SHOP.door.y) < T().player.shopRange;
+// Lodge grounds: spots you walk up to (local art coords → world)
+function lodgeStations() {
+  const o = SHOP, built = (k) => roomState(k).level > 0;
+  return [
+    { key: 'door', label: 'RESTORE ROOMS', tab: 'rooms', x: o.x + 238, y: o.y + 266 },
+    { key: 'board', label: 'REQUEST BOARD', tab: 'board', x: o.x + 300, y: o.y + 306 },
+    { key: 'counter', label: built('tackle') ? 'TACKLE SHOP' : 'DUSTY COUNTER', tab: 'shop', x: o.x + 96, y: o.y + 282 },
+    { key: 'cooler', label: `YOUR COOLER ${inv.cooler.length}/${coolerCap()}`, tab: 'cooler', x: o.x + 186, y: o.y + 290 },
+    { key: 'boathouse', label: 'BOATHOUSE', tab: 'rooms', x: o.x + 385, y: o.y + 266, note: 'The Boathouse is coming soon' },
+  ];
+}
+function nearestStation() {
+  if (!SHOP.lodge) return null;
+  let best = null, bd = CONFIG.lodge.stationRange;
+  for (const s of lodgeStations()) { const d = Math.hypot(player.x - s.x, player.y - s.y); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+const nearShop = () => (SHOP.lodge ? !!nearestStation() : Math.hypot(player.x - SHOP.door.x, player.y - SHOP.door.y) < T().player.shopRange);
+const lodgeLook = () => ({ tackle: roomStyle('tackle'), boathouse: roomState('boathouse').level > 0, aquarium: roomState('aquarium').level > 0, cafe: roomState('cafe').level > 0, notes: inv.lodge.board.filter((s) => s.order).length });
+
+// locals with open requests hang around the yard
+function drawLocals(ctx) {
+  const L = CONFIG.lodge, o = SHOP;
+  inv.lodge.board.forEach((s, i) => {
+    if (!s.order) return;
+    const sp = L.villagerSpeed, ph = i * 2.1;
+    const ax = o.x + 120 + i * 110, ay = o.y + 340 + (i % 2) * 26;
+    const wob = Math.sin(t * sp + ph);
+    const x = ax + wob * 40, y = ay + Math.cos(t * sp * 0.7 + ph) * 12;
+    villager(ctx, x, y, L.villagerShirts[i % L.villagerShirts.length], L.villagerHair[(i + 2) % L.villagerHair.length], t, ph, Math.abs(Math.cos(t * sp + ph)) > 0.3);
+    if (Math.sin(t * 0.5 + ph) > 0.8) drawBubbleNote(ctx, x, y - 62);
+  });
+}
+function drawBubbleNote(ctx, x, y) {
+  ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = '#8a7a66'; ctx.lineWidth = 2;
+  roundRect(ctx, x - 16, y - 16, 32, 26, 9); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 4, y + 10); ctx.lineTo(x, y + 17); ctx.lineTo(x + 5, y + 10); ctx.fill();
+  ctx.fillStyle = CONFIG.colors.accent2; ctx.beginPath(); ctx.ellipse(x, y - 3, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 7, y - 3); ctx.lineTo(x - 12, y - 7); ctx.lineTo(x - 12, y + 1); ctx.fill();
+}
 const known = (k) => !!inv.journal[k];
 const baitLabel = () => {
   const n = inv.count(inv.current);
@@ -165,14 +205,24 @@ export const gameScene = {
     ctx.globalAlpha = 1;
     drawReeds(ctx, t);
     drawDocks(ctx);
-    if (SHOP.lodge) drawLodgeBuilding(ctx, { tackle: roomStyle('tackle'), boathouse: roomStyle('boathouse'), notes: inv.lodge.board.filter((s) => s.order).length }, t);
-    else drawShop(ctx);
+    // the lodge sorts with the player: draw it after you when you're behind it
+    const behindLodge = SHOP.lodge && player.y < SHOP.y + 246 && player.x > SHOP.x - 30 && player.x < SHOP.x + SHOP.w + 30;
+    if (SHOP.lodge) {
+      if (!behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); }
+      const st = state === 'explore' && !player.boat ? nearestStation() : null;
+      if (st) {
+        ctx.save(); ctx.globalAlpha = 0.5 + 0.25 * Math.sin(t * 4);
+        ctx.strokeStyle = CONFIG.colors.accent; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(st.x, st.y + 4, 36, 14, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+    } else drawShop(ctx);
 
     const bend = state === 'fight' ? 0.6 + Math.sin(t * 25) * 0.15 : 0;
     drawTrees(ctx, view, player, 'back');
     if (tourney) { drawSighting(ctx); for (const r of tourney.rivals.list) drawRival(ctx, r, t); }
     if (player.boat) drawBoat(ctx, player, t);
     const tip = drawPlayer(ctx, player, t, bend);
+    if (behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); }
 
     if (state === 'casting') {
       const k = cast.t;
@@ -249,7 +299,7 @@ export const gameScene = {
       if (canBoard()) drawButton(ctx, ui.board);
       if (canDock()) drawButton(ctx, ui.dock);
       drawButton(ctx, ui.journal);
-      if (!player.boat && nearShop()) drawButton(ctx, SHOP.lodge ? ui.lodge : ui.shop);
+      if (!player.boat && nearShop()) { if (SHOP.lodge) ui.lodge.label = nearestStation().label; drawButton(ctx, SHOP.lodge ? ui.lodge : ui.shop); }
     }
     if (state === 'waiting') {
       drawButton(ctx, ui.reel);
@@ -324,6 +374,22 @@ function landingPoint() {
   return { ...p, dir, valid: isFishableWater(p.x, p.y) };
 }
 
+// If a walk would go through the lodge, go around it (via its left or right side).
+function routeAround(from, to) {
+  const r = SHOP?.solid;
+  if (!r || player.boat) return [to];
+  const m = 26, inside = (x, y) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  let hits = false;
+  for (let i = 1; i < len / 10; i++) { const k = (i * 10) / len; if (inside(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k)) { hits = true; break; } }
+  if (!hits) return [to];
+  const sides = [r.x - m - 14, r.x + r.w + m + 14]
+    .filter((sx) => walkable(sx, from.y) && walkable(sx, to.y))
+    .sort((a, b) => Math.abs(from.x - a) + Math.abs(to.x - a) - (Math.abs(from.x - b) + Math.abs(to.x - b)));
+  if (!sides.length) return [to];
+  return [{ x: sides[0], y: from.y }, { x: sides[0], y: to.y }, to];
+}
+
 function updateExplore(dt) {
   // HUD buttons first
   if (input.tapped) {
@@ -333,7 +399,12 @@ function updateExplore(dt) {
     if (hit(ui.map, input.tapped)) { input.consumeTap(); state = 'map'; audio.play('click'); return; }
     if (canBoard() && hit(ui.board, input.tapped)) { input.consumeTap(); boardBoat(); return; }
     if (canDock() && hit(ui.dock, input.tapped)) { input.consumeTap(); dockBoat(); return; }
-    if (!player.boat && nearShop() && hit(ui.shop, input.tapped)) { input.consumeTap(); if (SHOP.lodge) openLodge(); else openShop(); return; }
+    if (!player.boat && nearShop() && hit(ui.shop, input.tapped)) {
+      input.consumeTap();
+      if (SHOP.lodge) { const st = nearestStation(); if (st.note) fx.screenText(st.note, CONFIG.colors.accent2, 30); else openLodge(st.tab); }
+      else openShop();
+      return;
+    }
   }
   if (input.tapped) press = { sx: input.tapped.x, sy: input.tapped.y, x: input.tapped.x, y: input.tapped.y, aiming: false };
   if (press && input.pointer.down) {
@@ -346,8 +417,14 @@ function updateExplore(dt) {
     if (!press.aiming) {
       let target = toWorld(input.released);
       // tapping the hut walks you to its door
-      if (target.x > SHOP.x && target.x < SHOP.x + SHOP.w && target.y > SHOP.y && target.y < SHOP.y + SHOP.h) target = { ...SHOP.door };
-      player.target = target;
+      if (SHOP.lodge) {   // tap a lodge spot (or the building) to walk right up to it
+        const near = lodgeStations().map((s) => ({ s, d: Math.hypot(target.x - s.x, target.y - s.y) })).sort((a, b) => a.d - b.d)[0];
+        const onBody = SHOP.solid && target.x > SHOP.solid.x && target.x < SHOP.solid.x + SHOP.solid.w && target.y > SHOP.solid.y - 60 && target.y < SHOP.solid.y + SHOP.solid.h;
+        if (near.d < 70) target = { x: near.s.x, y: near.s.y + 10 };
+        else if (onBody) target = { x: Math.max(SHOP.x + 40, Math.min(SHOP.x + SHOP.w - 40, target.x)), y: SHOP.y + 262 };
+      } else if (target.x > SHOP.x && target.x < SHOP.x + SHOP.w && target.y > SHOP.y && target.y < SHOP.y + SHOP.h) target = { ...SHOP.door };
+      player.path = routeAround(player, target);
+      player.target = player.path.shift();
       player.walking = true;
     } else {
       const land = landingPoint();
@@ -367,7 +444,10 @@ function updateExplore(dt) {
   if (player.walking && player.target) {
     const dx = player.target.x - player.x, dy = player.target.y - player.y;
     const d = Math.hypot(dx, dy);
-    if (d < 6) { player.walking = false; return; }
+    if (d < 6) {
+      if (player.path?.length) { player.target = player.path.shift(); return; }
+      player.walking = false; return;
+    }
     const step = Math.min(d, (player.boat ? T().player.rowSpeed : T().player.walkSpeed) * dt);
     const nx = player.x + (dx / d) * step, ny = player.y + (dy / d) * step;
     player.facing = Math.atan2(dy, dx);
@@ -689,7 +769,8 @@ function drawShopUI(ctx) {
 const LODGE_TABS = [['rooms', 'ROOMS'], ['board', 'BOARD'], ['cooler', 'COOLER'], ['shop', 'SHOP']];
 const LODGE_TOP = 340;
 
-function openLodge() {
+function openLodge(tab = null) {
+  if (tab) lodgeTab = tab;
   state = 'lodge';
   player.walking = false;
   audio.play('click');

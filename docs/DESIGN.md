@@ -163,6 +163,7 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 
 ### Milestone 3: The Lodge  ← IN PROGRESS (3b next)
 - **3a: The loop.**  ✅ built Dec 1, 2026. Grandpa's letter intro, lodge building (main hall + Tackle Shop wing + Boathouse wing + request board post) replaces the hut, cooler + KEEP button (6 slots; Big/Huge Cooler upgrades), Tackle Shop restore (bundle + style pick, 2 levels), request board (3 slots, refills 2 min after a fill), goal line under the money, "Wanted for..." hint on catch cards. Shop stock gated by Tackle Shop level (also at County).
+- **Lodge art + grounds.**  ✅ built Dec 1, 2026. Cozy, Animal Crossing-style lodge (log walls with round log ends, scalloped roofs, flower boxes, chimney smoke) that visibly grows: wreck (tarp, boarded windows, weeds) → Tackle Shop (awning, rod rack, chalkboard) → Boathouse (open doors, canoe) + Aquarium (glass room with swimming fish) → Café & Cabins (patio, lanterns, cabins, guests). **No interior; you walk the grounds.** The building is solid; walk-up spots: front door (restore rooms), request board, tackle counter, your cooler, boathouse doors. Locals with open requests hang around the yard. Palette in `CONFIG.lodgeArt`.
 - **3b: Boathouse + guests.** Owned boat + upgrades; Café/Cabins restore; guests with requests.
 - **3c: Collection + sponsors.** Aquarium + trophy wall, tournament sponsors, Grandpa's notes in each room.
 
@@ -189,3 +190,4 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - Nov 30, 2026: Home pond = home base; tournaments are picked from a newspaper (The Tackle Times); sign-up starts a prep countdown; row boat later for the lake.
 - Dec 1, 2026: County Lake shipped as the second venue (invite + license); the row boat is a per-visit rental there; look + sound pass done.
 - Dec 1, 2026: **New spine: Grandpa's lodge** on the home pond. Rooms cost cash + fish bundles and unlock gameplay + a style pick. Requests come from guests, a request board and tournament sponsors. No passive income. Light story. First rooms: Tackle Shop, Boathouse, Aquarium/Trophy Wall, Café/Cabins. River waits until the lodge loop is in.
+- Dec 1, 2026: The lodge is exterior-only and you **walk the grounds** (option 2). Each feature is a spot you walk up to; no indoor scene for now. Maybe a small walk-in museum room for the aquarium/trophy wall later.

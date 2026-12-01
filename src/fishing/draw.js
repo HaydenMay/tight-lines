@@ -134,7 +134,7 @@ export function drawTrees(ctx, view, player, layer = 'all') {
   for (const tr of TREES) {
     const cy = tr.y - tr.r * lift;
     if (tr.x + tr.r < view.x0 || tr.x - tr.r > view.x1 || tr.y + 30 < view.y0 || cy - tr.r > view.y1) continue;
-    if (tr.x + tr.r > SHOP.x - 30 && tr.x - tr.r < SHOP.x + SHOP.w + 30 && tr.y + tr.r > SHOP.y - 30 && tr.y - tr.r < SHOP.y + SHOP.h + 60) continue;
+    if (tr.x + tr.r > SHOP.x - 30 && tr.x - tr.r < SHOP.x + SHOP.w + 30 && tr.y + tr.r > SHOP.y - (SHOP.lodge ? 120 : 30) && tr.y - tr.r < SHOP.y + SHOP.h + (SHOP.lodge ? 130 : 60)) continue;
     if (player && layer !== 'all' && ((tr.y < feet) !== (layer === 'back'))) continue;
     // fade a canopy that hides the player
     const under = player && layer !== 'back' && Math.hypot(player.x - tr.x, player.y - 20 - cy) < tr.r + 14;
@@ -557,80 +557,6 @@ export function drawHiddenShadow(ctx, x, y, size, alpha, t, heading = null) {
 }
 
 // The hut in 3/4 view: roof on top, front wall with windows, door and sign.
-// One building block in 3/4 view: roof on top, front wall below. broken = boarded up + roof holes.
-function drawWing(ctx, x, y, w, h, look, { broken = false, label = null, windows = 2, door = false, eaveFrac = 0.5, t = 0 } = {}) {
-  const eave = y + h * eaveFrac;
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 10, y + 14, w + 4, h);
-  ctx.fillStyle = look.wall; ctx.fillRect(x, eave, w, y + h - eave);
-  ctx.fillStyle = 'rgba(0,0,0,.12)';
-  for (let yy = eave + 12; yy < y + h; yy += 12) ctx.fillRect(x, yy, w, 2);
-  if (broken) { ctx.fillStyle = 'rgba(60,50,40,.25)'; ctx.fillRect(x, eave, w, y + h - eave); }
-  // windows
-  const ww = 30, wh = 22, wy = eave + 16;
-  for (let i = 0; i < windows; i++) {
-    const wx = windows === 1 ? x + w / 2 - ww / 2 : x + 14 + i * ((w - 28 - ww) / (windows - 1));
-    if (door && Math.abs(wx + ww / 2 - (x + w / 2)) < 30) continue;
-    ctx.fillStyle = look.trim; ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
-    if (broken) {
-      ctx.fillStyle = '#2a2420'; ctx.fillRect(wx, wy, ww, wh);
-      ctx.save(); ctx.strokeStyle = C().boards; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(wx - 4, wy + 3); ctx.lineTo(wx + ww + 4, wy + wh - 3); ctx.moveTo(wx - 4, wy + wh - 4); ctx.lineTo(wx + ww + 4, wy + 4); ctx.stroke(); ctx.restore();
-    } else {
-      ctx.fillStyle = C().shopWindow; ctx.fillRect(wx, wy, ww, wh);
-      ctx.fillStyle = C().windowGlow; ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 1.3 + wx); ctx.fillRect(wx, wy, ww, wh); ctx.globalAlpha = 1;
-      ctx.fillStyle = look.trim; ctx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
-    }
-  }
-  if (door) {
-    ctx.fillStyle = '#4a2e18'; roundRect(ctx, x + w / 2 - 17, y + h - 44, 34, 44, 4); ctx.fill();
-    ctx.fillStyle = C().accent; ctx.beginPath(); ctx.arc(x + w / 2 + 9, y + h - 22, 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x + w / 2 - 26, y + h, 52, 6);
-  }
-  // roof
-  ctx.fillStyle = look.roof;
-  ctx.beginPath(); ctx.moveTo(x - 10, eave + 6); ctx.lineTo(x - 2, y - 10); ctx.lineTo(x + w + 2, y - 10); ctx.lineTo(x + w + 10, eave + 6); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.14)';
-  for (let yy = y; yy < eave; yy += 14) ctx.fillRect(x - 6, yy, w + 12, 3);
-  if (broken) {   // missing shingles
-    ctx.fillStyle = 'rgba(25,20,16,.55)';
-    ctx.beginPath(); ctx.ellipse(x + w * 0.3, y + (eave - y) * 0.45, w * 0.12, (eave - y) * 0.16, 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = C().boards; ctx.fillRect(x + w * 0.58, y + (eave - y) * 0.3, w * 0.22, 8);
-  } else { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x - 2, y - 10, w + 4, 6); }
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x - 10, eave + 2, w + 20, 8);
-  if (label) {
-    const sw = Math.min(w - 16, label.length * 11 + 24);
-    ctx.fillStyle = look.trim; roundRect(ctx, x + w / 2 - sw / 2, eave - 26, sw, 26, 5); ctx.fill();
-    ctx.strokeStyle = '#4a2e18'; ctx.lineWidth = 2; ctx.stroke();
-    text(ctx, label, x + w / 2, eave - 12, { size: 13, weight: 900, color: '#4a2e18', maxWidth: sw - 8 });
-  }
-}
-
-// Grandpa's lodge: main hall + Tackle Shop wing (left) + Boathouse wing (right) + request board.
-// look = { tackle: style|null, boathouse: style|null, notes: number of open requests }
-export function drawLodgeBuilding(ctx, look = {}, t = 0) {
-  const { x, y, w, h } = SHOP;
-  const worn = { wall: '#8b7b69', trim: '#b8ab92', roof: '#5b4b41' };
-  const ww = w * 0.32;
-  drawWing(ctx, x, y + 46, ww, h - 46, look.tackle || worn, { broken: !look.tackle, label: look.tackle ? 'TACKLE' : null, windows: 2, t });
-  drawWing(ctx, x + w - ww, y + 46, ww, h - 46, look.boathouse || worn, { broken: !look.boathouse, label: look.boathouse ? 'BOATS' : null, windows: 2, t });
-  drawWing(ctx, x + ww - 12, y, w - ww * 2 + 24, h, { wall: C().lodgeWall, trim: C().shopTrim, roof: C().lodgeRoof }, { windows: 2, door: true, eaveFrac: 0.48, t });
-  // big sign on the hall
-  const hx = x + w / 2, sw = w - ww * 2 + 10, sy = y + h * 0.48 - 36;
-  ctx.fillStyle = C().shopTrim; roundRect(ctx, hx - sw / 2, sy, sw, 34, 6); ctx.fill();
-  ctx.strokeStyle = '#4a2e18'; ctx.lineWidth = 3; ctx.stroke();
-  text(ctx, SHOP.label, hx, sy + 17, { size: 15, weight: 900, color: '#4a2e18', maxWidth: sw - 10 });
-  // request board on a post, right of the door
-  const bx = hx + 62, by = y + h + 8;
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(bx + 4, by + 26, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#5a3b20'; ctx.fillRect(bx - 3, by - 10, 6, 36);
-  ctx.fillStyle = '#7a5530'; roundRect(ctx, bx - 26, by - 44, 52, 38, 4); ctx.fill();
-  ctx.fillStyle = '#c79a62'; ctx.fillRect(bx - 22, by - 40, 44, 30);
-  for (let i = 0; i < (look.notes || 0); i++) {
-    ctx.fillStyle = '#fbf6e8'; ctx.save(); ctx.translate(bx - 15 + i * 14, by - 26); ctx.rotate((i - 1) * 0.15); ctx.fillRect(-6, -8, 12, 15); ctx.restore();
-    ctx.fillStyle = '#d9534f'; ctx.beginPath(); ctx.arc(bx - 15 + i * 14, by - 33, 2, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
 export function drawShop(ctx) {
   const { x, y, w, h } = SHOP;
   const eave = y + h * 0.52;

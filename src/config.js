@@ -280,10 +280,10 @@ export const CONFIG = {
   // circles = lake shape (union of circles), docks: first dock = main dock (hut + start + boat launch)
   // license: price to unlock (needs the invite: podiumsForInvite top-3 finishes). boatRental: price per visit (0 = none)
   venues: {
-    home: { name: 'Home Pond', blurb: 'Your home base. Tackle shop, derbies, Old Whiskers.', world: { w: 1700, h: 2700 }, center: { x: 850, y: 1300 }, maxDepthDist: 380,
+    home: { name: 'Home Pond', blurb: 'Your home base. Tackle shop, derbies, Old Whiskers.', world: { w: 1700, h: 3000 }, center: { x: 850, y: 1300 }, maxDepthDist: 380,
       circles: [{ x: 850, y: 1300, r: 520 }, { x: 600, y: 860, r: 330 }, { x: 1120, y: 900, r: 260 }, { x: 1100, y: 1700, r: 360 }, { x: 620, y: 1760, r: 270 }, { x: 380, y: 1330, r: 200 }],
       docks: [{ dir: 'south', along: 0, length: 300 }, { dir: 'west', along: -420, length: 150 }, { dir: 'east', along: 380, length: 220 }],
-      tables: 'spotTables', hutLabel: "GRANDPA'S LODGE", lodge: 1, hut: { w: 340, h: 200, gap: 70 }, license: 0, boatRental: 0, trees: 70, reeds: 90, lilies: 22, seed: 1234, locked: 0 },
+      tables: 'spotTables', hutLabel: "GRANDPA'S LODGE", lodge: 1, hut: { w: 460, h: 270, gap: 90, lift: 230 }, license: 0, boatRental: 0, trees: 70, reeds: 90, lilies: 22, seed: 1234, locked: 0 },
     county: { name: 'County Lake', blurb: 'Big water. Rent a row boat to reach the deep middle. Home of The Duchess.', world: { w: 2600, h: 3500 }, center: { x: 1300, y: 1700 }, maxDepthDist: 520,
       circles: [{ x: 1300, y: 1700, r: 780 }, { x: 900, y: 1050, r: 450 }, { x: 1750, y: 1100, r: 420 }, { x: 1700, y: 2350, r: 500 }, { x: 850, y: 2300, r: 420 }, { x: 520, y: 1700, r: 300 }, { x: 2080, y: 1700, r: 320 }],
       docks: [{ dir: 'south', along: -150, length: 260 }, { dir: 'west', along: -500, length: 180 }, { dir: 'north', along: 250, length: 200 }, { dir: 'east', along: 400, length: 160 }],
@@ -291,9 +291,30 @@ export const CONFIG = {
     river: { name: 'Cedar River', blurb: 'Current, rapids and jumpers. Coming soon.', locked: 1 },
   },
 
+  // ---- Lodge art palette (cozy, Animal Crossing-ish). All live-tunable. ----
+  lodgeArt: {
+    outline: 0.38,          // how dark outlines are vs. their fill
+    logs: '#d39a62', logsAlt: '#c98d5a', worn: '#9a8c7c',
+    roof: '#d9674f', roofAlt: '#4f9b8f', wornRoof: '#7d6d63',
+    trim: '#fff4dc', door: '#5aa89a', door2: '#e48a5a',
+    glow: '#ffe7a6', sign: '#f2d39b', plank: '#a07b56',
+    tarp: '#4d8fd6', chimney: '#c98a6a', smoke: '#ffffff',
+    yard: 'rgba(205,235,150,.55)', path: '#eadcb5', weeds: '#6f9a4a',
+    bush: '#5fbf5a', flowerBox: '#b0784a',
+    flowers: ['#ff8fa3', '#ffd35c', '#ffffff', '#b9a3ff', '#ff9f6b'],
+    awning1: '#e85d5d', awning2: '#fff4dc',
+    boatWall: '#e8d6b0', boatRoof: '#5b8fbf',
+    glass: 'rgba(200,240,245,.55)', water: '#4fb6c4',
+    lanterns: ['#ffd35c', '#ff8fa3', '#9fe3e0', '#ffb36b'],
+  },
+
   // ---- Grandpa's Lodge: the spine. Rooms cost cash + a fish bundle and unlock gameplay. ----
   // bundle items: { key: speciesKey | group: groupKey, n: count, min: min weight lb }
   lodge: {
+    stationRange: 75,      // how close you need to be to a lodge spot to use it
+    villagerSpeed: 0.35,   // how lively the locals wander
+    villagerShirts: ['#e98aa4', '#7cc576', '#8fb8ff', '#f2c94c', '#c79bf2'],
+    villagerHair: ['#6b4a2e', '#e8c36a', '#3b2a20', '#c46a3a', '#9a9a9a'],
     letter: [
       'Kiddo,',
       "If you're reading this, the lodge is yours now. I know she's not much to look at anymore. The shop's been shut for years, the boathouse leaks, and the cabins are full of raccoons.",
@@ -324,9 +345,9 @@ export const CONFIG = {
             unlocks: 'Pro Rod, Huge Cooler' },
         ],
         styles: [
-          { name: 'Classic Pine', wall: '#c99a62', trim: '#f5e6c4', roof: '#8c3b2e' },
-          { name: 'Lake Blue', wall: '#7fa7c4', trim: '#f2f5f7', roof: '#34506b' },
-          { name: 'Forest Green', wall: '#7b9a63', trim: '#efe7cf', roof: '#4b3a2a' },
+          { name: 'Classic Pine', wall: '#d39a62', trim: '#fff4dc', roof: '#4f9b8f', awning: '#e85d5d' },
+          { name: 'Lake Blue', wall: '#9fc5dc', trim: '#ffffff', roof: '#4f7fb8', awning: '#5fb3d9' },
+          { name: 'Forest Green', wall: '#bccb8e', trim: '#fff4dc', roof: '#4f8f5a', awning: '#f2a65a' },
         ],
       },
       boathouse: { name: 'Boathouse', soon: 1, blurb: 'Your own boat at every lake, plus a motor, fish finder and livewell.' },

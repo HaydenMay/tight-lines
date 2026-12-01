@@ -69,6 +69,8 @@ export function onDock(x, y) {
 
 export function walkable(x, y) {
   if (x < 30 || y < 30 || x > WORLD.w - 30 || y > WORLD.h - 30) return false;
+  const b = SHOP?.solid;
+  if (b && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return false;
   return !inWater(x, y) || onDock(x, y);
 }
 
@@ -138,8 +140,17 @@ export function loadVenue(key) {
     const w = hut.w, h = hut.h;
     const x = d.x - w - hut.gap;
     let y = d.y + d.h + 40;
-    for (let i = 0; i < 40 && (inWater(x, y) || inWater(x + w, y) || inWater(x, y + h) || inWater(x + w, y + h)); i++) y += 20;
+    if (v.lodge) {
+      // sit beside where the dock comes ashore, so its front yard opens onto the dock path
+      const dry = (yy) => { for (let sx = x - 20; sx <= x + w + 20; sx += 30) for (let sy = yy - 50; sy <= yy + h + 40; sy += 30) if (inWater(sx, sy)) return false; return true; };
+      y = d.y + d.h - hut.lift;
+      for (let i = 0; i < 60 && !dry(y); i++) y += 20;
+    } else for (let i = 0; i < 40 && (inWater(x, y) || inWater(x + w, y) || inWater(x, y + h) || inWater(x + w, y + h)); i++) y += 20;
     SHOP = { x, y, w, h, door: { x: x + w / 2, y: y + h + 10 }, label: v.hutLabel || 'BAIT & TACKLE', lodge: !!v.lodge };
+    if (v.lodge) {   // the lodge is solid; its door is on the main hall
+      SHOP.door = { x: x + 238, y: y + 262 };
+      SHOP.solid = { x: x + 14, y: y + 40, w: w - 6, h: 202 };
+    }
   }
   { const d = DOCKS[0]; START = { x: d.x + d.w / 2, y: d.y + d.h - 40 }; }
 
