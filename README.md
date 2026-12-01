@@ -24,7 +24,11 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
 
 Open **The Tackle Times** to see upcoming events. Enter the **Pond Derby** ($25): after a 1-minute prep countdown, you get 5 minutes against rival anglers who fish the lake with you. The rule changes every edition (Big Fish, Bag of 5, Species Hunt, Variety).
 
-**Legend Hunt: Old Whiskers** ($50): legendary fish only appear during hunts. Watch for sightings (swirls, minimap marker), fish the deep water nearby (live bait helps), and be the first to land him for the $600 bounty. Mount him as a trophy. The live leaderboard shows the standings, and the top 3 split the prize pool. Rivals' chatter has hints. Other venues unlock with an invite (3 top-3 finishes) plus a license (coming soon).
+**Legend Hunt: Old Whiskers** ($50): legendary fish only appear during hunts. Watch for sightings (swirls, minimap marker), fish the deep water nearby (live bait helps), and be the first to land him for the $600 bounty. Mount him as a trophy. The live leaderboard shows the standings, and the top 3 split the prize pool. Rivals' chatter has hints.
+
+## Venues (MAP button)
+
+Other venues unlock with an **invite** (3 top-3 finishes) plus a **license**. **County Lake** ($400 license) is bigger and deeper, with 4 docks and twice the hot spots. It has new fish (White Bass, Smallmouth, Muskie, Sturgeon) and its own events: the **County Lake Open** and **Legend Hunt: The Duchess**. At the **Bait & Boats** hut you can rent a **row boat** for the visit: walk to the end of the main dock, tap **BOARD BOAT**, row anywhere, and **DOCK BOAT** to walk again. **Cedar River** is coming soon.
 
 ## Bait & Tackle (the hut by the main dock)
 
@@ -39,7 +43,7 @@ Bait is used up when a fish is hooked. Tap the BAIT button to switch bait.
 
 ## Tuning
 
-Everything is in `src/config.js`: species, spot catch tables, bait multipliers, rods, bite timing, fight physics, colors.
+Everything is in `src/config.js`: species, spot catch tables, venues, events, bait multipliers, rods, bite timing, fight physics, colors, art knobs (`look`, `fishLooks`), and sounds (`sounds`, `audio.ambient`).
 Live panel: **`** (backtick) or `?debug` in the URL.
 
 ## Files

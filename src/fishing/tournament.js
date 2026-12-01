@@ -2,7 +2,7 @@
 // by rule, live leaderboard, alerts, results and payouts. Career stats saved.
 import { CONFIG } from '../config.js';
 import { storage } from '../core/storage.js';
-import { randInt, randomWaterPoint } from './lake.js';
+import { randInt, randomWaterPoint, venueTables } from './lake.js';
 import { legendChance } from './loot.js';
 import { inv } from './inventory.js';
 import { Rivals } from './rivals.js';
@@ -40,7 +40,7 @@ export function ruleText(ed) {
 function makeEdition(key) {
   const ev = CONFIG.events[key];
   const rule = ev.rule === 'rotate' ? ev.rules[randInt(0, ev.rules.length - 1)] : ev.rule;
-  const pool = CONFIG.speciesHuntPool;
+  const pool = ev.huntPool || CONFIG.speciesHuntPool;
   return {
     key,
     rule,
@@ -88,7 +88,7 @@ function rivalSetup(ev, ed) {
   const skill = (ev.rivalSkill ?? 1) * (1 + TC().skillPerRodTier * above);
 
   // where should a rival fish for THIS rule?
-  const tables = CONFIG.spotTables;
+  const tables = venueTables();
   const bigWater = { deep: 1, pilings: 0.7, weeds: 0.6, shallows: 0.2 };
   const zoneScore = (zone) => {
     if (ed.rule === 'species') {

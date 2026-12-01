@@ -10,6 +10,7 @@ export const inv = {
   rodsOwned: ['oldRod'],
   journal: {},       // speciesKey -> { count, best, longest }
   trophies: {},      // speciesKey -> mounted weight (legendaries)
+  licenses: {},      // venueKey -> true
 
   load() {
     this.money = storage.get('money', 0);
@@ -19,6 +20,7 @@ export const inv = {
     this.rodsOwned = storage.get('rodsOwned', ['oldRod']);
     this.journal = storage.get('journal', {});
     this.trophies = storage.get('trophies', {});
+    this.licenses = storage.get('licenses', {});
     if (!CONFIG.baits[this.current] || !this.has(this.current)) this.current = 'worms';
     if (!CONFIG.rods[this.rod]) this.rod = 'oldRod';
   },
@@ -31,6 +33,7 @@ export const inv = {
     storage.set('rodsOwned', this.rodsOwned);
     storage.set('journal', this.journal);
     storage.set('trophies', this.trophies);
+    storage.set('licenses', this.licenses);
   },
 
   baitDef(k = this.current) { return CONFIG.baits[k]; },
@@ -69,7 +72,7 @@ export const inv = {
 
   // Backup save code: everything in one copyable string.
   exportCode() {
-    const data = { v: 1, money: this.money, bait: this.bait, current: this.current, rod: this.rod, rodsOwned: this.rodsOwned, journal: this.journal, trophies: this.trophies };
+    const data = { v: 1, money: this.money, bait: this.bait, current: this.current, rod: this.rod, rodsOwned: this.rodsOwned, journal: this.journal, trophies: this.trophies, licenses: this.licenses };
     return 'TL1:' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
   },
 
@@ -86,6 +89,7 @@ export const inv = {
       this.rodsOwned = Array.isArray(d.rodsOwned) ? d.rodsOwned : ['oldRod'];
       this.journal = d.journal || {};
       this.trophies = d.trophies || {};
+      this.licenses = d.licenses || {};
       if (!CONFIG.baits[this.current] || !this.has(this.current)) this.current = 'worms';
       if (!CONFIG.rods[this.rod]) this.rod = 'oldRod';
       this.save();

@@ -1,10 +1,14 @@
 // Small drawing helpers for text and tappable buttons.
 import { CONFIG } from '../config.js';
 
-export function text(ctx, str, x, y, { size = 32, color = CONFIG.colors.text, align = 'center', baseline = 'middle', weight = 800, stroke = 0, strokeColor = '#000', alpha = 1 } = {}) {
+export function text(ctx, str, x, y, { size = 32, color = CONFIG.colors.text, align = 'center', baseline = 'middle', weight = 800, stroke = 0, strokeColor = '#000', alpha = 1, maxWidth = 0 } = {}) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.font = `${weight} ${size}px ${CONFIG.font}`;
+  if (maxWidth) { // shrink to fit, never below 60%
+    const m = ctx.measureText(str).width;
+    if (m > maxWidth) ctx.font = `${weight} ${Math.max(size * 0.6, size * maxWidth / m)}px ${CONFIG.font}`;
+  }
   ctx.textAlign = align;
   ctx.textBaseline = baseline;
   if (stroke) { ctx.lineWidth = stroke; ctx.strokeStyle = strokeColor; ctx.lineJoin = 'round'; ctx.strokeText(str, x, y); }

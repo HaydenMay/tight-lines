@@ -2,11 +2,11 @@
 // Legendaries are never in the tables: they can only be rolled during a
 // Legend Hunt (see legendChance).
 import { CONFIG } from '../config.js';
-import { rand, clamp, lerp } from './lake.js';
+import { rand, clamp, lerp, venueTables } from './lake.js';
 
 export function catchOdds(spotType, baitKey, rodKey, hot = false) {
   const W = CONFIG.tuning.water;
-  const table = CONFIG.spotTables[spotType] || {};
+  const table = venueTables()[spotType] || {};
   const bait = CONFIG.baits[baitKey];
   const rod = CONFIG.rods[rodKey];
   const out = [];

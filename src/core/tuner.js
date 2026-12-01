@@ -4,7 +4,7 @@
 import { CONFIG } from '../config.js';
 import { audio } from './audio.js';
 
-const SECTIONS = ['tuning', 'tournament', 'events', 'species', 'spotTypes', 'spotTables', 'baits', 'rods', 'rarityColors', 'colors', 'audio', 'juice'];
+const SECTIONS = ['tuning', 'tournament', 'events', 'species', 'spotTypes', 'spotTables', 'baits', 'rods', 'rarityColors', 'colors', 'look', 'fishLooks', 'countyTables', 'audio', 'sounds', 'juice'];
 let panel;
 
 export const tuner = {
@@ -68,7 +68,7 @@ function numberControl(obj, key, section) {
   const set = (val) => {
     obj[key] = isInt ? Math.round(+val) : +val;
     num.value = obj[key]; range.value = obj[key];
-    if (section === 'audio') audio.applyVolumes();
+    if (section === 'audio') { audio.applyVolumes(); audio.updateAmbient(); }
   };
   num.oninput = () => set(num.value);
   range.oninput = () => set(range.value);

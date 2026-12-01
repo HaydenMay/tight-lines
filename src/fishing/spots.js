@@ -2,7 +2,7 @@
 // tables. They run out after a few catches (or drift off over time) and
 // pop up somewhere else.
 import { CONFIG } from '../config.js';
-import { rand, randInt, randomWaterPoint, isFishableWater, DOCK_ENDS } from './lake.js';
+import { rand, randInt, randomWaterPoint, isFishableWater, DOCK_ENDS, VENUE } from './lake.js';
 
 const S = () => CONFIG.tuning.spots;
 
@@ -11,7 +11,8 @@ export class Spots {
     this.list = [];
     this.queue = [];
     for (const [type, def] of Object.entries(CONFIG.spotTypes)) {
-      for (let i = 0; i < def.count; i++) this.spawn(type, true);
+      const n = Math.round(def.count * (VENUE?.spotMult || 1));
+      for (let i = 0; i < n; i++) this.spawn(type, true);
     }
   }
 

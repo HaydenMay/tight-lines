@@ -24,7 +24,7 @@ document.title = CONFIG.title;
 screen.init(canvas);
 input.init(canvas);
 tuner.init();
-input.onFirstGesture(() => { audio.unlock(); audio.startMusic(); });
+input.onFirstGesture(() => { audio.unlock(); audio.startMusic(); audio.startAmbient(); });
 
 scenes.register('title', titleScene);
 scenes.register('game', gameScene);

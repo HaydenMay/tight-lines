@@ -35,6 +35,13 @@ export const CONFIG = {
     tree: '#3f7a34',
     treeDark: '#2c5726',
     playerShirt: '#d9534f',
+    skin: '#e9b98f',
+    pants: '#3d4b6e',
+    boots: '#3a2616',
+    trunk: '#6b4626',
+    foam: '#eaf8ff',
+    shopTrim: '#f5e6c4',
+    shopWindow: '#9fd8ef',
     playerHat: '#f0c860',
     reeds: '#4f8a3c',
     reedsDark: '#2e5a26',
@@ -61,7 +68,30 @@ export const CONFIG = {
 
   font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 
-  audio: { masterVolume: 0.8, sfxVolume: 0.9, musicVolume: 0.45, musicUrl: null },
+  audio: {
+    masterVolume: 0.8, sfxVolume: 0.9, musicVolume: 0.45, musicUrl: null,
+    // background bed: lapping water + birds
+    ambient: { volume: 0.5, water: 0.22, waterCutoff: 520, waveRate: 0.18, waveDepth: 0.6, birds: 0.05, birdEvery: [4, 12] },
+  },
+
+  // Game sound effects (synth presets; all live-tunable). wave: sine|square|triangle|sawtooth|noise
+  // noise extras: filter lowpass|bandpass|highpass, cutoff -> cutoffEnd, q.  notes: [semitones] + gap = arpeggio
+  sounds: {
+    cast:    { wave: 'noise', dur: 0.32, vol: 0.22, filter: 'bandpass', cutoff: 900, cutoffEnd: 3200, q: 1.4, attack: 0.08 },
+    plop:    { wave: 'sine', freq: 520, freqEnd: 130, dur: 0.14, vol: 0.45 },
+    splash:  { wave: 'noise', dur: 0.45, vol: 0.35, filter: 'lowpass', cutoff: 2600, cutoffEnd: 300 },
+    twitch:  { wave: 'triangle', freq: 340, freqEnd: 260, dur: 0.05, vol: 0.3 },
+    nibble:  { wave: 'sine', freq: 700, freqEnd: 420, dur: 0.06, vol: 0.3 },
+    bite:    { wave: 'sine', freq: 240, freqEnd: 70, dur: 0.22, vol: 0.6 },
+    hook:    { wave: 'square', freq: 220, freqEnd: 660, dur: 0.16, vol: 0.28 },
+    reel:    { wave: 'square', freq: 1500, freqEnd: 1100, dur: 0.025, vol: 0.12 },
+    snap:    { wave: 'noise', dur: 0.12, vol: 0.4, filter: 'highpass', cutoff: 3000, cutoffEnd: 6000 },
+    escape:  { wave: 'triangle', freq: 330, freqEnd: 110, dur: 0.5, vol: 0.3 },
+    catch:   { wave: 'triangle', freq: 523, dur: 0.12, vol: 0.3, notes: [0, 4, 7], gap: 0.07 },
+    fanfare: { wave: 'square', freq: 523, dur: 0.16, vol: 0.22, notes: [0, 4, 7, 12, 7, 12], gap: 0.09 },
+    junk:    { wave: 'sawtooth', freq: 180, freqEnd: 120, dur: 0.25, vol: 0.2 },
+    coin:    { wave: 'square', freq: 988, dur: 0.08, vol: 0.2, notes: [0, 5], gap: 0.07 },
+  },
 
   juice: { shakeDecayPerSecond: 8, maxShake: 24, hitstopScale: 1, particleGravity: 700 },
 
@@ -72,6 +102,8 @@ export const CONFIG = {
       cameraFollow: 6,      // higher = camera sticks closer to you
       minimapWidth: 150,
       shopRange: 150,       // how close you need to be to open the shop
+      rowSpeed: 220,        // boat speed (px/s)
+      boardRange: 140,      // how close to a dock end to board/dock the boat
     },
     cast: {
       minDrag: 30,          // px of drag before a cast counts
@@ -154,6 +186,36 @@ export const CONFIG = {
   // difficulty 0-100, dartiness 0-1 (sudden jumps), sinkBias 0-1 (pulls down)
   // stamina: how long it fights before tiring (1 = normal)
   // baitKey: small fish you can keep as live bait
+  // ---- Look: art knobs (all live-tunable) ----
+  look: {
+    personScale: 1,       // size of anglers
+    treeLift: 1.1,        // how far canopies sit above the trunk base (x radius)
+    foamAlpha: 0.35,      // shoreline foam strength (0 = off)
+    foamSpacing: 34,      // px between foam bits
+    sparkles: 26,         // twinkles on the water near the camera
+    glintAlpha: 0.07,
+  },
+
+  // How each fish looks on the catch card. body = height vs length.
+  // pattern: bars | stripes | spots | speckles | saddles | line | scales | scutes
+  fishLooks: {
+    bluegill:   { body: 0.62, pattern: 'bars', patternColor: '#5c6b2e', belly: '#f08a3a', tail: 'round' },
+    perch:      { body: 0.4, pattern: 'bars', patternColor: '#4f5a1e', belly: '#f2e7a8', fin: '#e8743a' },
+    crappie:    { body: 0.52, pattern: 'speckles', patternColor: '#3c4650', belly: '#eef2f4' },
+    bass:       { body: 0.42, pattern: 'line', patternColor: '#2f4a22', belly: '#e9efcf', mouth: 'big' },
+    carp:       { body: 0.48, pattern: 'scales', patternColor: '#7d5f2c', belly: '#e8cf8e', whiskers: true },
+    catfish:    { body: 0.32, pattern: 'spots', patternColor: '#4a4036', belly: '#ece4d8', whiskers: true, head: 'flat', tail: 'fork' },
+    trout:      { body: 0.36, pattern: 'spots', patternColor: '#4b3a3f', belly: '#f4f1e8', stripe: '#f06d8f' },
+    walleye:    { body: 0.32, pattern: 'saddles', patternColor: '#6d5f2a', belly: '#f2ecd2', eye: 'big', fin: '#c9a64a' },
+    pike:       { body: 0.26, pattern: 'spots', patternColor: '#d8e6b0', belly: '#e9efd8', head: 'long', finBack: true },
+    whiteBass:  { body: 0.46, pattern: 'stripes', patternColor: '#6f7a84', belly: '#f6f8fa' },
+    smallmouth: { body: 0.42, pattern: 'bars', patternColor: '#6a5428', belly: '#efe2bd', eye: 'red' },
+    muskie:     { body: 0.25, pattern: 'bars', patternColor: '#5d6e4c', belly: '#eef0dc', head: 'long', finBack: true },
+    sturgeon:   { body: 0.24, pattern: 'scutes', patternColor: '#4b4842', belly: '#d8d3c8', whiskers: true, head: 'long', tail: 'shark' },
+    whiskers:   { body: 0.34, pattern: 'spots', patternColor: '#2c2520', belly: '#bfb3a2', whiskers: true, head: 'flat', tail: 'fork', scars: true },
+    duchess:    { body: 0.27, pattern: 'bars', patternColor: '#6f7f4a', belly: '#f4f0d2', head: 'long', finBack: true, crown: true },
+  },
+
   species: {
     bluegill: { name: 'Bluegill', rarity: 'common', color: '#e0a83e', minWeight: 0.2, maxWeight: 1.6, minLength: 4, maxLength: 10, value: 3, difficulty: 20, dartiness: 0.05, sinkBias: 0, stamina: 0.6, baitKey: 'liveBluegill' },
     perch: { name: 'Yellow Perch', rarity: 'common', color: '#d9c23a', minWeight: 0.2, maxWeight: 1.5, minLength: 5, maxLength: 12, value: 3, difficulty: 25, dartiness: 0.15, sinkBias: 0, stamina: 0.6, baitKey: 'livePerch' },
@@ -164,7 +226,12 @@ export const CONFIG = {
     trout: { name: 'Rainbow Trout', rarity: 'rare', color: '#d391b5', minWeight: 1, maxWeight: 8, minLength: 10, maxLength: 24, value: 12, difficulty: 60, dartiness: 0.55, sinkBias: 0, stamina: 1.1 },
     walleye: { name: 'Walleye', rarity: 'rare', color: '#c8b35a', minWeight: 1, maxWeight: 10, minLength: 12, maxLength: 28, value: 12, difficulty: 55, dartiness: 0.25, sinkBias: 0.2, stamina: 1.1 },
     pike: { name: 'Northern Pike', rarity: 'rare', color: '#5f8a5a', minWeight: 3, maxWeight: 20, minLength: 20, maxLength: 40, value: 14, difficulty: 70, dartiness: 0.6, sinkBias: 0, stamina: 1.3 },
+    whiteBass: { name: 'White Bass', rarity: 'common', color: '#cfd6dc', minWeight: 0.5, maxWeight: 3, minLength: 8, maxLength: 16, value: 4, difficulty: 30, dartiness: 0.3, sinkBias: 0, stamina: 0.8, venue: 'county' },
+    smallmouth: { name: 'Smallmouth Bass', rarity: 'uncommon', color: '#a48a4a', minWeight: 1, maxWeight: 7, minLength: 10, maxLength: 22, value: 8, difficulty: 55, dartiness: 0.5, sinkBias: 0, stamina: 1.1, venue: 'county' },
+    muskie: { name: 'Muskellunge', rarity: 'rare', color: '#8fa07a', minWeight: 8, maxWeight: 40, minLength: 30, maxLength: 54, value: 16, difficulty: 78, dartiness: 0.5, sinkBias: 0.1, stamina: 1.6, venue: 'county' },
+    sturgeon: { name: 'Lake Sturgeon', rarity: 'rare', color: '#6e6a62', minWeight: 15, maxWeight: 90, minLength: 40, maxLength: 70, value: 10, difficulty: 70, dartiness: 0.05, sinkBias: 0.7, stamina: 2, venue: 'county' },
     whiskers: { name: 'Old Whiskers', rarity: 'legendary', color: '#4a3f36', minWeight: 40, maxWeight: 75, minLength: 45, maxLength: 60, value: 25, difficulty: 85, dartiness: 0.2, sinkBias: 0.6, stamina: 2.2 },
+    duchess: { name: 'The Duchess', rarity: 'legendary', color: '#b8c48a', minWeight: 55, maxWeight: 80, minLength: 58, maxLength: 66, value: 30, difficulty: 88, dartiness: 0.6, sinkBias: 0.1, stamina: 2.4, venue: 'county' },
     boot: { name: 'Old Boot', rarity: 'junk', color: '#6b4a2b', minWeight: 0.8, maxWeight: 2, minLength: 10, maxLength: 12, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.3, stamina: 0.2, junk: 'boot' },
     can: { name: 'Tin Can', rarity: 'junk', color: '#9aa5ad', minWeight: 0.1, maxWeight: 0.3, minLength: 4, maxLength: 5, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.2, stamina: 0.2, junk: 'can' },
     shades: { name: 'Lost Sunglasses', rarity: 'junk', color: '#222222', minWeight: 0.1, maxWeight: 0.2, minLength: 5, maxLength: 6, value: 20, difficulty: 5, dartiness: 0, sinkBias: 0, stamina: 0.2, junk: 'shades' },
@@ -197,25 +264,48 @@ export const CONFIG = {
     // (legendaries are NOT in these tables: they only appear during Legend Hunts)
   },
 
+  // County Lake's tables (same zones, different fish)
+  countyTables: {
+    shallows: { bluegill: 25, perch: 20, whiteBass: 15, smallmouth: 10, bass: 10, carp: 8, boot: 6, can: 6, shades: 2 },
+    weeds: { bass: 22, smallmouth: 15, pike: 12, muskie: 3, crappie: 15, perch: 12, boot: 5, can: 5 },
+    pilings: { crappie: 25, smallmouth: 18, bass: 15, catfish: 12, whiteBass: 12, can: 6, shades: 4 },
+    deep: { walleye: 25, trout: 15, catfish: 18, sturgeon: 4, muskie: 4, whiteBass: 10, boot: 6, can: 4 },
+  },
+
+  // ---- Venues: each is its own lake ----
+  // circles = lake shape (union of circles), docks: first dock = main dock (hut + start + boat launch)
+  // license: price to unlock (needs the invite: podiumsForInvite top-3 finishes). boatRental: price per visit (0 = none)
+  venues: {
+    home: { name: 'Home Pond', blurb: 'Your home base. Tackle shop, derbies, Old Whiskers.', world: { w: 1700, h: 2700 }, center: { x: 850, y: 1300 }, maxDepthDist: 380,
+      circles: [{ x: 850, y: 1300, r: 520 }, { x: 600, y: 860, r: 330 }, { x: 1120, y: 900, r: 260 }, { x: 1100, y: 1700, r: 360 }, { x: 620, y: 1760, r: 270 }, { x: 380, y: 1330, r: 200 }],
+      docks: [{ dir: 'south', along: 0, length: 300 }, { dir: 'west', along: -420, length: 150 }, { dir: 'east', along: 380, length: 220 }],
+      tables: 'spotTables', hutLabel: 'BAIT & TACKLE', license: 0, boatRental: 0, trees: 70, reeds: 90, lilies: 22, seed: 1234, locked: 0 },
+    county: { name: 'County Lake', blurb: 'Big water. Rent a row boat to reach the deep middle. Home of The Duchess.', world: { w: 2600, h: 3500 }, center: { x: 1300, y: 1700 }, maxDepthDist: 520,
+      circles: [{ x: 1300, y: 1700, r: 780 }, { x: 900, y: 1050, r: 450 }, { x: 1750, y: 1100, r: 420 }, { x: 1700, y: 2350, r: 500 }, { x: 850, y: 2300, r: 420 }, { x: 520, y: 1700, r: 300 }, { x: 2080, y: 1700, r: 320 }],
+      docks: [{ dir: 'south', along: -150, length: 260 }, { dir: 'west', along: -500, length: 180 }, { dir: 'north', along: 250, length: 200 }, { dir: 'east', along: 400, length: 160 }],
+      tables: 'countyTables', hutLabel: 'BAIT & BOATS', license: 400, boatRental: 40, spotMult: 2, trees: 120, reeds: 150, lilies: 40, seed: 777, locked: 0 },
+    river: { name: 'Cedar River', blurb: 'Current, rapids and jumpers. Coming soon.', locked: 1 },
+  },
+
   // ---- Bait: shifts the odds, never guarantees ----
   // favors: multipliers on a species' odds (missing = 1). lure: 1 = permanent, twitch bonus.
   baits: {
     worms: { name: 'Worms', price: 0, pack: 0, infinite: 1, lure: 0, waitMult: 1,
-      favors: { bluegill: 1.5, perch: 1.5, crappie: 1.2, catfish: 1.2, carp: 1.2, bass: 0.7, pike: 0.3, trout: 0.8, walleye: 0.8, whiskers: 0.2 } },
+      favors: { bluegill: 1.5, perch: 1.5, crappie: 1.2, catfish: 1.2, carp: 1.2, bass: 0.7, pike: 0.3, trout: 0.8, walleye: 0.8, whiskers: 0.2, whiteBass: 1.3, smallmouth: 0.7, muskie: 0.2, sturgeon: 1 } },
     minnows: { name: 'Minnows', price: 20, pack: 5, infinite: 0, lure: 0, waitMult: 1,
-      favors: { crappie: 2, bass: 1.8, walleye: 2, pike: 1.8, trout: 1.5, bluegill: 0.5, perch: 0.7, carp: 0.3, whiskers: 0.6 } },
+      favors: { crappie: 2, bass: 1.8, walleye: 2, pike: 1.8, trout: 1.5, bluegill: 0.5, perch: 0.7, carp: 0.3, whiskers: 0.6, whiteBass: 1.8, smallmouth: 1.8, muskie: 1.5, sturgeon: 0.5 } },
     crawfish: { name: 'Crawfish', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 1,
-      favors: { bass: 2.2, catfish: 1.8, walleye: 1.5, carp: 1.2, bluegill: 0.3, perch: 0.5, crappie: 0.5, whiskers: 1 } },
+      favors: { bass: 2.2, catfish: 1.8, walleye: 1.5, carp: 1.2, bluegill: 0.3, perch: 0.5, crappie: 0.5, whiskers: 1, smallmouth: 2.5, sturgeon: 1.2 } },
     stinkbait: { name: 'Stink Bait', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 0.8,
-      favors: { catfish: 3, carp: 2.5, whiskers: 2, bluegill: 0.3, perch: 0.3, crappie: 0.3, bass: 0.3, pike: 0.1, trout: 0.2, walleye: 0.4 } },
+      favors: { catfish: 3, carp: 2.5, whiskers: 2, bluegill: 0.3, perch: 0.3, crappie: 0.3, bass: 0.3, pike: 0.1, trout: 0.2, walleye: 0.4, sturgeon: 2.5, muskie: 0.1, whiteBass: 0.3, smallmouth: 0.3 } },
     spinner: { name: 'Spinner Lure', price: 150, pack: 0, infinite: 0, lure: 1, waitMult: 1.1,
-      favors: { bass: 2, pike: 2.5, trout: 2.2, walleye: 1.4, crappie: 1, bluegill: 0.4, perch: 0.6, catfish: 0.2, carp: 0.1, whiskers: 0.1 } },
+      favors: { bass: 2, pike: 2.5, trout: 2.2, walleye: 1.4, crappie: 1, bluegill: 0.4, perch: 0.6, catfish: 0.2, carp: 0.1, whiskers: 0.1, muskie: 2.5, whiteBass: 1.8, smallmouth: 1.8, sturgeon: 0.1 } },
     liveBluegill: { name: 'Live Bluegill', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
-      favors: { bass: 2.5, pike: 2.5, catfish: 2, walleye: 1.5, whiskers: 4, bluegill: 0.1, perch: 0.2, crappie: 0.3, carp: 0.3, trout: 0.5 } },
+      favors: { bass: 2.5, pike: 2.5, catfish: 2, walleye: 1.5, whiskers: 4, bluegill: 0.1, perch: 0.2, crappie: 0.3, carp: 0.3, trout: 0.5 , muskie: 3, smallmouth: 2, sturgeon: 0.5} },
     livePerch: { name: 'Live Perch', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
-      favors: { pike: 3, walleye: 3, bass: 2, catfish: 1.5, whiskers: 3, bluegill: 0.2, perch: 0.2, crappie: 0.2, carp: 0.3, trout: 0.6 } },
+      favors: { pike: 3, walleye: 3, bass: 2, catfish: 1.5, whiskers: 3, bluegill: 0.2, perch: 0.2, crappie: 0.2, carp: 0.3, trout: 0.6 , muskie: 3, smallmouth: 2, sturgeon: 0.5} },
     liveCrappie: { name: 'Live Crappie', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
-      favors: { bass: 2.5, pike: 2.5, walleye: 2, catfish: 2, whiskers: 3.5, bluegill: 0.2, perch: 0.2, crappie: 0.2, carp: 0.3, trout: 0.5 } },
+      favors: { bass: 2.5, pike: 2.5, walleye: 2, catfish: 2, whiskers: 3.5, bluegill: 0.2, perch: 0.2, crappie: 0.2, carp: 0.3, trout: 0.5 , muskie: 3, smallmouth: 2, sturgeon: 0.5} },
   },
 
   // ---- Tournaments ----
@@ -245,6 +335,8 @@ export const CONFIG = {
   // ---- Legendary fish: ONLY catchable during a Legend Hunt, in their zone ----
   // chance = per bite in the right zone, x bait, x hot spot, x near the latest sighting
   legends: {
+    duchess: { zone: 'weeds', baseChance: 0.02, hotMult: 2, sightingMult: 2.5, sightingRadius: 260,
+      baitMult: { worms: 0.1, minnows: 1.5, crawfish: 0.8, stinkbait: 0.1, spinner: 2.5, liveBluegill: 3, livePerch: 3.5, liveCrappie: 3 } },
     whiskers: { zone: 'deep', baseChance: 0.025, hotMult: 2, sightingMult: 2.5, sightingRadius: 240,
       baitMult: { worms: 0.2, minnows: 0.6, crawfish: 1, stinkbait: 1.6, spinner: 0.1, liveBluegill: 3, livePerch: 2.5, liveCrappie: 3 } },
   },
@@ -254,8 +346,9 @@ export const CONFIG = {
   events: {
     pondDerby: { name: 'Pond Derby', venue: 'home', venueName: 'Home Pond', rule: 'rotate', rules: ['biggest', 'bag5', 'species', 'variety'], fee: 25, bonus: 150, rivalsMin: 3, rivalsMax: 4, duration: 300, rivalSkill: 1.0, rivalRod: 'oldRod', locked: 0 },
     whiskersHunt: { name: 'Legend Hunt: Old Whiskers', type: 'legend', legend: 'whiskers', venue: 'home', venueName: 'Home Pond', rule: 'legend', fee: 50, bounty: 600, rivalsMin: 4, rivalsMax: 5, duration: 360, rivalSkill: 1.1, rivalRod: 'graphite', locked: 0 },
-    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'bag5', fee: 100, bonus: 600, rivalsMin: 5, rivalsMax: 5, duration: 300, rivalSkill: 1.25, rivalRod: 'graphite', locked: 1 },
-    riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'species'], fee: 200, bonus: 1200, rivalsMin: 6, rivalsMax: 6, duration: 300, rivalSkill: 1.5, rivalRod: 'pro', locked: 1 },
+    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'rotate', rules: ['bag5', 'biggest', 'species', 'variety'], huntPool: ['whiteBass', 'smallmouth', 'bass', 'walleye', 'crappie'], fee: 100, bonus: 600, rivalsMin: 5, rivalsMax: 5, duration: 300, rivalSkill: 1.25, rivalRod: 'graphite', requires: 'county' },
+    duchessHunt: { name: 'Legend Hunt: The Duchess', type: 'legend', legend: 'duchess', venue: 'county', venueName: 'County Lake', rule: 'legend', fee: 120, bounty: 1500, rivalsMin: 5, rivalsMax: 6, duration: 420, rivalSkill: 1.3, rivalRod: 'graphite', requires: 'county' },
+    riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'bag5'], fee: 200, bonus: 1200, rivalsMin: 6, rivalsMax: 6, duration: 300, rivalSkill: 1.5, rivalRod: 'pro', requires: 'river' },
   },
 
   ruleDefs: {

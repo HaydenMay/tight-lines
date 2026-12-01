@@ -118,15 +118,23 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 ### Milestone 1.5: Balance pass + Legend Hunt  ✅ built Nov 30, 2026
 - Economy rebalance, Variety rule, tougher rule-aware rivals, alerts, Legend Hunt + trophies.
 
-### Milestone 2: Career shell + look  ← NEXT
-- Venue map, invites + licenses, tournament calendar per venue.
-- Art pass: angled camera, polished vector style, sound.
+### Milestone 2: County Lake + look & sound  ✅ built Dec 1, 2026
+- **Venues:** MAP screen; travel between venues (not during an event). County Lake unlocks with the invite (3 top-3 finishes) + a $400 license.
+- **County Lake:** about 2× the water, deeper middle, twice the hot spots, 4 docks, a "Bait & Boats" hut. New fish: White Bass, Smallmouth Bass, Muskellunge, Lake Sturgeon; legendary **The Duchess** (weed beds).
+- **Rental row boat** ($40 per visit at County): board at the main dock end, row anywhere on the water, fish from the boat, dock it again to walk.
+- **Events:** County Lake Open ($100, rivals on Graphite rods, tougher) and Legend Hunt: The Duchess ($120, $1500 bounty). The paper shows one "locked" teaser per locked venue.
+- **Look:** standing 3/4 anglers (legs, torso, hat, rod hand; seated in the boat), trees with trunks that sort in front of/behind you, a hut with a front wall/windows/door, dock posts, lapping shoreline foam and water twinkles. Every fish species has its own shape and markings (`CONFIG.fishLooks`).
+- **Sound:** an ambient water bed with slow swells and the odd bird, plus new cast/plop/nibble/bite/hook/reel/snap/catch/fanfare/coin sounds. All presets live in `CONFIG.sounds` / `CONFIG.audio.ambient` and are live-tunable.
+
+### Milestone 2.5: Next up (ideas)
+- Owning a boat (vs renting) and a boat tournament.
+- Fish icons in the Journal; weather/time-of-day tint.
 
 ### Milestone 3: Second venue (River)
 - Current mechanic, new species, new legendary.
 
 ### Later
-- Boats, night/weather, deep sea, sponsors, more rules.
+- Night/weather, deep sea, sponsors, more rules.
 
 ## Open questions
 - Rival personalities: how much trash talk / hints, and how often?
@@ -143,3 +151,4 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - Nov 30, 2026: Art = polished flat vector, angled top-down camera, to start.
 - Nov 30, 2026: Legendaries move to Legend Hunts (race, first to land wins bounty + trophy); Variety replaces Numbers Game; rivals scale by event tier + nudge toward your gear; fish pay less, upgrades cost more.
 - Nov 30, 2026: Home pond = home base; tournaments are picked from a newspaper (The Tackle Times); sign-up starts a prep countdown; row boat later for the lake.
+- Dec 1, 2026: County Lake shipped as the second venue (invite + license); the row boat is a per-visit rental there; look + sound pass done.
