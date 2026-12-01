@@ -5,7 +5,9 @@
 
 ## The pitch
 
-**A phone-first fishing career: climb from the local pond derby to the pro tour, hunting the legendary fish of every water you visit.**
+**Bring Grandpa's old fishing lodge back to life, one catch at a time.** Fish the home pond and beyond, fill guests' requests, restore the lodge room by room, and put it on the map by climbing the tournament circuit and hunting the legends Grandpa never landed.
+
+*Why (Dec 1, 2026):* the fishing was fun but had no direction. Fish turned into cash and cash went nowhere. Like Stardew, fishing needs somewhere to go: every catch should feed something you're building.
 
 - Platform: browser, phone-first (portrait), installable via Add to Home Screen. Hosted on GitHub Pages.
 - Session length: one tournament ≈ one sitting (5 minutes), plus free fishing in between.
@@ -17,6 +19,39 @@
 3. **New places, new strategies.** Higher tiers aren't harder numbers. They're new venues with new mechanics (current, night, depth, boats) that change how you fish.
 4. **Hands-on, always.** The player is always doing something: reading the water, twitching, hooking, fighting. No idle waiting.
 5. **Tunable everything.** Every number and color lives in `src/config.js` and the live tuning panel.
+
+## The Lodge (the spine)  — decided Dec 1, 2026
+
+**Hook (light story):** Grandpa left you his lodge on the home pond. It's run down: boarded windows, an empty boathouse, a dusty tackle counter. You bring it back. Grandpa's notes turn up in each room you restore: short, warm, and often about the legends ("Old Whiskers took my best spinner in '78"). Light story only: a few recurring characters, small moments as rooms open. No long cutscenes.
+
+**Core loop:** fish → **keep** the right catches → fill **requests** and room **bundles** → restore rooms → new gameplay opens up → fish new places/fish → ...
+
+### Keeping fish: the cooler
+- The catch card gets a third choice: **SELL · USE AS BAIT · KEEP**. Kept fish go in a **cooler** with limited slots (cooler size is an upgrade = a money sink).
+- Requests and bundles take fish from the cooler. This is the main new decision: sell now for a little, or hold it for something worth more?
+
+### Restoring rooms
+- Each room costs **cash + a fish bundle** (Stardew community-center style), e.g. "$300 + 3 panfish + 1 bass over 3 lb".
+- Every restored room **unlocks gameplay**, and you **pick its style** (2–3 looks, Homescapes-style) on restore. Rooms can have later upgrade levels.
+- The lodge replaces the bait hut on the home pond and grows visibly on the map as rooms open.
+
+### First rooms
+| Room | Restoring it unlocks | Later upgrades (sinks) |
+|---|---|---|
+| **Tackle Shop** | The full bait + rod stock. Before it's restored, the counter only has worms, minnows and the Old Rod. Gear progress runs through the lodge, not just cash. | Better stock tiers, specialty rods (heavy for muskie/sturgeon, light for panfish) |
+| **Boathouse** | Your own row boat at every venue (no rental) | Trolling motor (speed), fish finder (shows shadows/depth), livewell (more live-bait slots) |
+| **Aquarium + Trophy Wall** | Tanks to stock with live catches (collection sets); the wall holds legend mounts | Bigger tanks; each finished tank set gives a small perk and draws more guests |
+| **Café + Guest Cabins** | Guests start coming and posting requests | More cabins = more guests at a time; café menu wants specific fish |
+
+### Requests (where fish go)
+- **Guests/visitors:** characters who stay at the lodge and ask for specific catches ("a bass over 4 lb for my photo", "2 catfish for the fish fry"). Recurring regulars with tiny story beats.
+- **Request board:** a bulletin board with a few rotating orders (refresh daily or every N minutes of play).
+- **Tournament sponsors:** pay bonuses for results or conditions in events ("place top 3 at the County Open", "catch a walleye during the derby").
+- **No passive income.** The lodge only pays when you fill a request. Fishing stays the engine.
+- Raw fish sell prices stay low so requests/bundles are clearly the better use of a good catch.
+
+### The long goal
+Fully restore the lodge, complete Grandpa's trophy wall (every legend), and win the top championship. This gives the tournament ladder a reason to exist: results raise the lodge's reputation, which brings better guests and sponsors.
 
 ## Home base
 
@@ -126,11 +161,12 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - **Look:** standing 3/4 anglers (legs, torso, hat, rod hand; seated in the boat), trees with trunks that sort in front of/behind you, a hut with a front wall/windows/door, dock posts, lapping shoreline foam and water twinkles. Every fish species has its own shape and markings (`CONFIG.fishLooks`).
 - **Sound:** an ambient water bed with slow swells and the odd bird, plus new cast/plop/nibble/bite/hook/reel/snap/catch/fanfare/coin sounds. All presets live in `CONFIG.sounds` / `CONFIG.audio.ambient` and are live-tunable.
 
-### Milestone 2.5: Next up (ideas)
-- Owning a boat (vs renting) and a boat tournament.
-- Fish icons in the Journal; weather/time-of-day tint.
+### Milestone 3: The Lodge  ← NEXT
+- **3a: The loop.** Grandpa's letter intro, lodge building replaces the hut, cooler + KEEP button, Tackle Shop restore (bundle + style pick), request board. Shop stock gated until restored.
+- **3b: Boathouse + guests.** Owned boat + upgrades; Café/Cabins restore; guests with requests.
+- **3c: Collection + sponsors.** Aquarium + trophy wall, tournament sponsors, Grandpa's notes in each room.
 
-### Milestone 3: Second venue (River)
+### Milestone 4: Second venue (River)
 - Current mechanic, new species, new legendary.
 
 ### Later
@@ -152,3 +188,4 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - Nov 30, 2026: Legendaries move to Legend Hunts (race, first to land wins bounty + trophy); Variety replaces Numbers Game; rivals scale by event tier + nudge toward your gear; fish pay less, upgrades cost more.
 - Nov 30, 2026: Home pond = home base; tournaments are picked from a newspaper (The Tackle Times); sign-up starts a prep countdown; row boat later for the lake.
 - Dec 1, 2026: County Lake shipped as the second venue (invite + license); the row boat is a per-visit rental there; look + sound pass done.
+- Dec 1, 2026: **New spine: Grandpa's lodge** on the home pond. Rooms cost cash + fish bundles and unlock gameplay + a style pick. Requests come from guests, a request board and tournament sponsors. No passive income. Light story. First rooms: Tackle Shop, Boathouse, Aquarium/Trophy Wall, Café/Cabins. River waits until the lodge loop is in.
