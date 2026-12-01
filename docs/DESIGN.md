@@ -1,0 +1,120 @@
+# Tight Lines — Design
+
+> Living design doc. Decisions here came from planning sessions with Hayden (Nov 30, 2026).
+> Build from this. If something in the code disagrees with this doc, this doc wins (or update it).
+
+## The pitch
+
+**A phone-first fishing career: climb from the local pond derby to the pro tour, hunting the legendary fish of every water you visit.**
+
+- Platform: browser, phone-first (portrait), installable via Add to Home Screen. Hosted on GitHub Pages.
+- Session length: one tournament ≈ one sitting (5 minutes), plus free fishing in between.
+
+## Pillars
+
+1. **Every catch is a surprise.** You never know exactly what's on the line until you land it. Spot, bait and rod shift the odds; nothing is guaranteed.
+2. **Stakes make choices matter.** Tournaments cost money to enter and pay the top 3. Bait, spot and timing decisions should feel meaningful because losing costs something.
+3. **New places, new strategies.** Higher tiers aren't harder numbers. They're new venues with new mechanics (current, night, depth, boats) that change how you fish.
+4. **Hands-on, always.** The player is always doing something: reading the water, twitching, hooking, fighting. No idle waiting.
+5. **Tunable everything.** Every number and color lives in `src/config.js` and the live tuning panel.
+
+## Core loops
+
+### Moment to moment: one catch
+1. **Walk** the shore (tap to walk). Angled top-down camera.
+2. **Cast anywhere** (drag back + release). You can fish any water.
+3. **Wait + twitch.** A good twitch rhythm makes bites come sooner. Twitching never pulls the lure in.
+4. **Bite cue.** When a fish gets interested, a **shadow visibly swims in and bubbles rise** under the bobber. That's the signal to stop twitching.
+5. **Nibbles are harmless.** Taps during nibbles do nothing (no "too early" penalty). Only the real bite matters: tap fast to hook (very fast = perfect hook = head start).
+6. **Fight (Stardew bar + RDR2 stamina).** The species stays hidden ("???"). Fish have **stamina**: they thrash hard at first, then **tire out and bounce less** in rest phases, then surge again. Big fish take longer to tire. Keep it readable, never annoying.
+7. **Catch card:** species, rarity, length + weight → **SELL** or (small fish) **USE AS BAIT**.
+
+### Session: tournaments
+- **5 minutes**, timed.
+- **Entry fee → prize pool, top 3 paid** (~60% / 25% / 15%; tunable).
+- **Rotating rules.** Any rule can appear at any tier. Rules are *per event*, not per tier:
+  - Biggest single fish
+  - Heaviest bag of 5 (bigger catches replace your smallest)
+  - Species hunt (only one species counts)
+  - Most fish
+  - (later) rarity points, night events, weather conditions
+- **Rivals fish the lake with you** (see below). A live leaderboard updates as anyone weighs in.
+- **Number of rivals is set per tournament** (part of the event's rules), not fixed by tier.
+
+### Between tournaments: free fishing
+- **No-stakes fishing** at any unlocked venue: catch and sell to raise entry fees, scout the water, gather live bait, hunt the venue's legendary.
+- Shop (bait, lures, rods; later boats and gear).
+
+### Meta: career
+- **Venue unlocks need both:** place in a tier's tournaments to earn the **invite**, then **buy the license** with money.
+- **Journal:** collection of every species and junk item, with best weight and length.
+- **Legendary fish per venue** (e.g. Old Whiskers at the pond): a long-term hunt during free fishing.
+
+## Fishing spots: hints, not answers
+
+- **All water is fishable.** Open water uses a catch table based on depth/area (shallows, weeds, deep...).
+- **Bubbles are rare hot spots:** better odds and richer tables (more rares, bigger fish). They drain after a few catches and move elsewhere.
+- **Bubbles are NOT labeled.** The player learns what's where by experience, the journal and rival hints.
+
+## Rival anglers
+
+- **They're on the lake with you:** visible characters walking the shore, casting, and occasionally **visibly pulling in fish**. Their catches post to the leaderboard.
+- **They fish anywhere** (not limited to bubbles) and can find things in different spots, just like the player. They can fish hot spots too (which drains them).
+- **No sabotage.** They never interfere with the player directly (no taking the spot the player is standing in, no tangling lines, etc.).
+- **Why they matter:** pressure (named rivals weighing in beats "target: 6.2 lb"), memorable goals ("beat Earl"), and **hints through trash talk** ("Earl swears by stink bait out deep") that teach the game without tutorials.
+- **Looks:** procedural characters (portrait + name + one trait). Candidate source: the Producers character generator.
+- Rival AI is simulated, not a real player: their catch rate and size come from tunable skill values, nudged by where they're standing.
+
+## Tiers & venues (draft)
+
+The difference between tiers is **new places and strategies**, not just bigger numbers.
+
+| Tier | Venue | What's new |
+|---|---|---|
+| 1 | Local Pond (current lake) | Basics: walking, casting, spots, bait, fights |
+| 2 | County Lake | Bigger water, rental boat or long docks, deeper fish |
+| 3 | River | Current drags your line; fish hold behind rocks; jumpers |
+| 4 | Night / weather events | Some fish only bite at night or in rain; lantern |
+| 5 | Coast / Deep Sea | Owned boat, sonar, big-game fights, championship |
+
+Boats arrive at the higher tiers, as part of venues and tournaments.
+
+## Art direction
+
+- **Start with polished flat vector art** drawn in code: clean shapes, bold color, soft shadows, with the quality of a premium mobile game. Revisit after Milestone 1.
+- **Camera: angled top-down (3/4 view)**, like Stardew/RuneScape. You see the angler's front; the shore has depth; casting stays easy.
+- Free tools only, no paid assets or services.
+- Sound matters (ambient water and birds, a satisfying reel click, a splash on the bite).
+
+## Milestones
+
+### Milestone 1: Feel + one tournament  ← NEXT
+1. **Bite cue + harmless nibbles:** an approaching shadow and rising bubbles; nibble taps ignored; no "too early."
+2. **Fish anywhere:** open-water catch tables by depth; bubbles become unlabeled rare hot spots.
+3. **Stamina fights:** fish tire out and bounce less in rest phases, surge again, big fish last longer. All tunable per species.
+4. **One 5-minute tournament at the pond:** entry fee, rotating rule, rivals walking the lake and visibly catching fish, live leaderboard, top-3 payout, results screen.
+5. Free fishing stays available for earning entry fees.
+
+### Milestone 2: Career shell + look
+- Venue map, invites + licenses, tournament calendar per venue.
+- Art pass: angled camera, polished vector style, sound.
+
+### Milestone 3: Second venue (River)
+- Current mechanic, new species, new legendary.
+
+### Later
+- Boats, night/weather, deep sea, sponsors, more rules.
+
+## Open questions
+- Rival personalities: how much trash talk / hints, and how often?
+- Does the player see rivals' exact weights live, or only on weigh-in?
+- Legendary fish: free-play only, or can one appear in a tournament?
+- Exact entry fees and prize pools per tier (tune by playtest).
+
+## Decision log
+- Nov 30, 2026: Tournaments are the spine; rotating rules per event; 5 min; entry fee + top-3 payout, plus no-stakes free fishing.
+- Nov 30, 2026: Rivals live on the lake, fish anywhere, visible catches, leaderboard, no sabotage; count set per tournament.
+- Nov 30, 2026: Fish anywhere; bubbles = unlabeled rare hot spots (hints, not answers).
+- Nov 30, 2026: Bite cue (shadow + bubbles) and harmless nibbles; stamina fights.
+- Nov 30, 2026: Unlocks need invite (placing) AND license (money).
+- Nov 30, 2026: Art = polished flat vector, angled top-down camera, to start.
