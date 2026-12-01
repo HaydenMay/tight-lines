@@ -9,13 +9,13 @@ import { input } from '../core/input.js';
 import { audio } from '../core/audio.js';
 import { juice, ease } from '../core/juice.js';
 import { text, button, hit, drawButton, roundRect } from '../core/ui.js';
-import { WORLD, START, SHOP, DOCKS, DOCK_ENDS, VENUE, VENUE_KEY, loadVenue, depthAt as depthAtLake, lerp, clamp, rand, randInt, walkable, inWater, isFishableWater, zoneAt } from '../fishing/lake.js';
+import { WORLD, START, SHOP, DOCKS, DOCK_ENDS, VENUE, VENUE_KEY, loadVenue, depthAt as depthAtLake, lerp, clamp, rand, randInt, walkable, inWater, isFishableWater, zoneAt, venueTables } from '../fishing/lake.js';
 import { Spots } from '../fishing/spots.js';
 import { rollCatch, fishValue } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
 import { drawLodgeArt, villager } from '../fishing/lodgeArt.js';
-import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, itemLabel, matchBundle } from '../fishing/lodge.js';
+import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, blockedBy, ownsBoat, hasGear, buyGear, cabinCount, tickGuests, guestInfo, canFillGuest, fillGuest, itemLabel, matchBundle } from '../fishing/lodge.js';
 import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
@@ -26,7 +26,7 @@ const T = () => CONFIG.tuning;
 const B = () => CONFIG.tuning.bite;
 const haptic = (ms) => { if (T().haptics >= 0.5) try { navigator.vibrate?.(ms); } catch { /* iOS */ } };
 
-let lodgeTab = 'rooms', styleRoom = null, lodgeRows = null, pendingToast = null;
+let lodgeTab = 'rooms', styleRoom = null, lodgeRows = null, pendingToast = null, guestIdx = -1;
 let state, t, spots, ripples, lure, cast, press, fight, reveal, reelTick, player, cam, ui, shopRows, scroll, tourney, results, paperRows, boatRented, mapRows;
 
 // ---- coordinate helpers (world <-> screen) ----
@@ -44,6 +44,7 @@ function rodTip(facing = player.facing) {
   return { x: hx + fx_ * 62, y: hy + fy_ * 62 };
 }
 function ripple(x, y, max = 60, life = 0.9) { ripples.push({ x, y, max, life, maxLife: life }); }
+const GUEST_SPOTS = [[368, 346], [482, 320], [432, 396]];   // patio seats (local art coords)
 // Lodge grounds: spots you walk up to (local art coords → world)
 function lodgeStations() {
   const o = SHOP, built = (k) => roomState(k).level > 0;
@@ -52,7 +53,9 @@ function lodgeStations() {
     { key: 'board', label: 'REQUEST BOARD', tab: 'board', x: o.x + 300, y: o.y + 306 },
     { key: 'counter', label: built('tackle') ? 'TACKLE SHOP' : 'DUSTY COUNTER', tab: 'shop', x: o.x + 96, y: o.y + 282 },
     { key: 'cooler', label: `YOUR COOLER ${inv.cooler.length}/${coolerCap()}`, tab: 'cooler', x: o.x + 186, y: o.y + 290 },
-    { key: 'boathouse', label: 'BOATHOUSE', tab: 'rooms', x: o.x + 385, y: o.y + 266, note: 'The Boathouse is coming soon' },
+    { key: 'boathouse', label: ownsBoat() ? 'BOAT GEAR' : 'BOATHOUSE', tab: ownsBoat() ? 'shop' : 'rooms', x: o.x + 385, y: o.y + 266,
+      note: ownsBoat() ? null : 'Restore the Boathouse from the front door' },
+    ...inv.lodge.guests.map((gst, i) => ({ key: 'guest', gi: i, label: `TALK: ${guestInfo(gst).name.toUpperCase()}`, x: o.x + GUEST_SPOTS[i % GUEST_SPOTS.length][0], y: o.y + GUEST_SPOTS[i % GUEST_SPOTS.length][1] + 8 })),
   ];
 }
 function nearestStation() {
@@ -62,7 +65,7 @@ function nearestStation() {
   return best;
 }
 const nearShop = () => (SHOP.lodge ? !!nearestStation() : Math.hypot(player.x - SHOP.door.x, player.y - SHOP.door.y) < T().player.shopRange);
-const lodgeLook = () => ({ tackle: roomStyle('tackle'), boathouse: roomState('boathouse').level > 0, aquarium: roomState('aquarium').level > 0, cafe: roomState('cafe').level > 0, notes: inv.lodge.board.filter((s) => s.order).length });
+const lodgeLook = () => ({ people: false, tackle: roomStyle('tackle'), boathouse: roomState('boathouse').level > 0, aquarium: roomState('aquarium').level > 0, cafe: roomState('cafe').level > 0, notes: inv.lodge.board.filter((s) => s.order).length });
 
 // locals with open requests hang around the yard
 function drawLocals(ctx) {
@@ -77,6 +80,17 @@ function drawLocals(ctx) {
     if (Math.sin(t * 0.5 + ph) > 0.8) drawBubbleNote(ctx, x, y - 62);
   });
 }
+function drawGuests(ctx) {
+  const o = SHOP;
+  inv.lodge.guests.forEach((gst, i) => {
+    const r = guestInfo(gst), [lx, ly] = GUEST_SPOTS[i % GUEST_SPOTS.length];
+    const x = o.x + lx, y = o.y + ly;
+    villager(ctx, x, y, r.shirt, r.hair, t, i * 1.3, false);
+    if (gst.order && Math.sin(t * 0.6 + i) > 0.2) drawBubbleNote(ctx, x, y - 62);
+    if (!gst.order) { ctx.globalAlpha = 0.8; text(ctx, '♥', x, y - 66 - Math.abs(Math.sin(t * 2)) * 6, { size: 22, color: '#ff8fa3' }); ctx.globalAlpha = 1; }
+  });
+}
+
 function drawBubbleNote(ctx, x, y) {
   ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = '#8a7a66'; ctx.lineWidth = 2;
   roundRect(ctx, x - 16, y - 16, 32, 26, 9); ctx.fill(); ctx.stroke();
@@ -138,6 +152,7 @@ export const gameScene = {
     else if (state === 'lodge') updateLodge();
     else if (state === 'style') updateStyle();
     else if (state === 'letter') updateLetter();
+    else if (state === 'guest') updateGuest();
     else if (state === 'journal') updateJournal();
     else if (state === 'paper') updatePaper();
     else if (state === 'map') updateMap();
@@ -145,6 +160,7 @@ export const gameScene = {
 
     if (tourney) updateTournament(dt);
     tickBoard(dt);
+    { const n0 = inv.lodge.guests.length; tickGuests(dt); if (inv.lodge.guests.length > n0) { const gi = inv.lodge.guests[inv.lodge.guests.length - 1]; fx.screenText(`${guestInfo(gi).name} checked in at the lodge!`, CONFIG.colors.accent2, 28); audio.play('catch', { volume: 0.5 }); } }
 
     // camera: follow you, lean toward the lure while fishing
     const { width: w, height: h } = screen;
@@ -208,7 +224,7 @@ export const gameScene = {
     // the lodge sorts with the player: draw it after you when you're behind it
     const behindLodge = SHOP.lodge && player.y < SHOP.y + 246 && player.x > SHOP.x - 30 && player.x < SHOP.x + SHOP.w + 30;
     if (SHOP.lodge) {
-      if (!behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); }
+      if (!behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); drawGuests(ctx); }
       const st = state === 'explore' && !player.boat ? nearestStation() : null;
       if (st) {
         ctx.save(); ctx.globalAlpha = 0.5 + 0.25 * Math.sin(t * 4);
@@ -222,7 +238,7 @@ export const gameScene = {
     if (tourney) { drawSighting(ctx); for (const r of tourney.rivals.list) drawRival(ctx, r, t); }
     if (player.boat) drawBoat(ctx, player, t);
     const tip = drawPlayer(ctx, player, t, bend);
-    if (behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); }
+    if (behindLodge) { drawLodgeArt(ctx, SHOP.x, SHOP.y, lodgeLook(), t); drawLocals(ctx); drawGuests(ctx); }
 
     if (state === 'casting') {
       const k = cast.t;
@@ -270,8 +286,9 @@ export const gameScene = {
     // ---------- HUD ----------
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
     text(ctx, `${inv.rodDef().name} · ${VENUE.name}${player.boat ? ' · in boat' : ''}`, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4, maxWidth: tourney ? w / 2 - 110 : w - 220 });
-    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter'].includes(state);
+    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter', 'guest'].includes(state);
     const goal = !tourney && state === 'explore' ? goalText() : null;
+    if (player.boat && hasGear('finder') && (state === 'explore' || state === 'waiting')) drawFinder(ctx);
     if (goal) text(ctx, goal, 28, 124, { size: 19, weight: 800, align: 'left', color: CONFIG.colors.accent2, stroke: 4, maxWidth: w - T().player.minimapWidth - 60 });
     const competing = tourney && !tourney.isLegend && (tourney.phase === 'live' || tourney.phase === 'overtime');
     if (!overlay && !['fight', 'reveal'].includes(state) && !competing) {
@@ -317,6 +334,7 @@ export const gameScene = {
     if (state === 'lodge') drawLodge(ctx);
     if (state === 'style') drawStyle(ctx);
     if (state === 'letter') drawLetter(ctx);
+    if (state === 'guest') drawGuest(ctx);
     if (state === 'journal') drawJournal(ctx);
     if (state === 'paper') drawPaper(ctx);
     if (state === 'map') drawMap(ctx);
@@ -401,7 +419,11 @@ function updateExplore(dt) {
     if (canDock() && hit(ui.dock, input.tapped)) { input.consumeTap(); dockBoat(); return; }
     if (!player.boat && nearShop() && hit(ui.shop, input.tapped)) {
       input.consumeTap();
-      if (SHOP.lodge) { const st = nearestStation(); if (st.note) fx.screenText(st.note, CONFIG.colors.accent2, 30); else openLodge(st.tab); }
+      if (SHOP.lodge) {
+        const st = nearestStation();
+        if (st.key === 'guest') { guestIdx = st.gi; state = 'guest'; audio.play('click'); }
+        else { if (st.note) fx.screenText(st.note, CONFIG.colors.accent2, 28); openLodge(st.tab); }
+      }
       else openShop();
       return;
     }
@@ -448,7 +470,7 @@ function updateExplore(dt) {
       if (player.path?.length) { player.target = player.path.shift(); return; }
       player.walking = false; return;
     }
-    const step = Math.min(d, (player.boat ? T().player.rowSpeed : T().player.walkSpeed) * dt);
+    const step = Math.min(d, (player.boat ? T().player.rowSpeed * (hasGear('motor') ? CONFIG.lodge.boatGear.motor.speedMult : 1) : T().player.walkSpeed) * dt);
     const nx = player.x + (dx / d) * step, ny = player.y + (dy / d) * step;
     player.facing = Math.atan2(dy, dx);
     const ok = player.boat ? (x, y) => isFishableWater(x, y) && depthOk(x, y) : walkable;
@@ -664,10 +686,12 @@ function buildShopRows(y0 = 250, rowH = 112) {
   let y = y0;
   const bh = Math.min(72, rowH - 30);
   const add = (kind, key) => {
-    const def = kind === 'bait' ? CONFIG.baits[key] : kind === 'rod' ? CONFIG.rods[key] : key;
-    const locked = (def.shopLevel || 0) > shopLevel() && !(kind === 'rod' && inv.rodsOwned.includes(key)) && !(kind === 'bait' && def.lure && inv.has(key));
+    const def = kind === 'bait' ? CONFIG.baits[key] : kind === 'rod' ? CONFIG.rods[key] : kind === 'gear' ? CONFIG.lodge.boatGear[key] : key;
+    const locked = kind === 'gear' ? !ownsBoat()
+      : (def.shopLevel || 0) > shopLevel() && !(kind === 'rod' && inv.rodsOwned.includes(key)) && !(kind === 'bait' && def.lure && inv.has(key));
     let label, enabled = true;
     if (locked) { label = 'LOCKED'; enabled = false; }
+    else if (kind === 'gear') { if (hasGear(key)) { label = 'OWNED'; enabled = false; } else label = `$${def.price}`; }
     else if (kind === 'bait') {
       if (def.lure && inv.has(key)) { label = 'OWNED'; enabled = false; }
       else label = `$${def.price}`;
@@ -675,7 +699,8 @@ function buildShopRows(y0 = 250, rowH = 112) {
     else if (inv.rod === key) { label = 'EQUIPPED'; enabled = false; }
     else if (inv.rodsOwned.includes(key)) label = 'EQUIP';
     else label = `$${def.price}`;
-    const desc = locked ? LOCK_TEXT(def.shopLevel)
+    const desc = locked ? (kind === 'gear' ? 'Restore the Boathouse to stock this' : LOCK_TEXT(def.shopLevel))
+      : kind === 'gear' ? def.desc
       : kind === 'bait' ? (def.lure ? 'Never runs out · twitching works 2× · predators love it' : `Pack of ${def.pack} · ` + favoredText(def.favors))
       : kind === 'cooler' ? `Keep up to ${def.slots} fish for requests and rooms (now ${coolerCap()})`
       : `Catch zone +${Math.round(def.zoneBonus * 100)}% · rare fish ×${def.rareMult} · bigger fish`;
@@ -685,13 +710,14 @@ function buildShopRows(y0 = 250, rowH = 112) {
   if (VENUE.boatRental) {
     rows.push({ kind: 'boat', key: 'boat', def: { name: 'Row Boat (this visit)', price: VENUE.boatRental }, y,
       desc: 'Row anywhere on the lake · board at the end of the main dock',
-      btn: button(w - 70 - 170, y + (rowH - bh) / 2, 170, bh, boatRented ? 'RENTED' : `$${VENUE.boatRental}`, { fontSize: 26, color: !boatRented && inv.money >= VENUE.boatRental ? CONFIG.colors.text : CONFIG.colors.textMuted }),
-      enabled: !boatRented });
+      btn: button(w - 70 - 170, y + (rowH - bh) / 2, 170, bh, ownsBoat() ? 'OWN BOAT' : boatRented ? 'RENTED' : `$${VENUE.boatRental}`, { fontSize: 26, color: !ownsBoat() && !boatRented && inv.money >= VENUE.boatRental ? CONFIG.colors.text : CONFIG.colors.textMuted }),
+      enabled: !boatRented && !ownsBoat() });
     y += rowH;
   }
   for (const [k, b] of Object.entries(CONFIG.baits)) if (b.price > 0) add('bait', k);
   const nextCooler = CONFIG.lodge.coolers[inv.lodge.coolerLevel || 0];
   if (nextCooler && SHOP.lodge) add('cooler', nextCooler);
+  if (SHOP.lodge) for (const k of Object.keys(CONFIG.lodge.boatGear)) add('gear', k);
   y += 30;
   for (const [k, r] of Object.entries(CONFIG.rods)) if (r.price > 0 || inv.rod !== k) add('rod', k);
   return rows;
@@ -722,6 +748,7 @@ function shopBuy(rows, tap) {
     }
     if (r.kind === 'bait') { inv.addBait(r.key, r.def.pack || 1); inv.current = r.key; }
     else if (r.kind === 'cooler') inv.lodge.coolerLevel = (inv.lodge.coolerLevel || 0) + 1;
+    else if (r.kind === 'gear') { inv.money += r.def.price; buyGear(r.key); }
     else { inv.rodsOwned.push(r.key); inv.rod = r.key; }
     inv.save();
     fx.screenText(`Bought ${r.def.name}!`, CONFIG.colors.good, 34);
@@ -797,12 +824,14 @@ function buildLodgeRows() {
       if (def.soon) { rows.push({ kind: 'soon', key: k, def, y, h: 104 }); y += 116; continue; }
       const lv = nextLevel(k);
       const c = lv ? canRestore(k) : null;
-      const lines = lv ? lv.bundle.length : 0;
-      const rh = lv ? 150 + lines * 32 : 110;
-      const label = !lv ? 'STYLE' : st.level === 0 ? 'RESTORE' : 'UPGRADE';
-      const btn = button(w - 70 - 190, y + rh - 92, 190, 72, label, { fontSize: 26, stroke: c?.ok ? CONFIG.colors.good : CONFIG.colors.accent2, color: !lv || c?.ok ? CONFIG.colors.text : CONFIG.colors.textMuted });
-      const styleBtn = lv && st.level > 0 ? button(w - 70 - 190, y + 14, 190, 56, 'STYLE', { fontSize: 22 }) : null;
-      rows.push({ kind: 'room', key: k, def, st, lv, c, y, h: rh, btn, styleBtn });
+      const blocked = lv ? blockedBy(k) : null;
+      const lines = lv && !blocked ? lv.bundle.length : 0;
+      const rh = blocked ? 104 : lv ? 138 + lines * 28 : 104;
+      const label = blocked ? 'LOCKED' : !lv ? 'STYLE' : st.level === 0 ? 'RESTORE' : 'UPGRADE';
+      if (!lv && !def.styles) { rows.push({ kind: 'room', key: k, def, st, lv, c, y, h: rh, btn: null, styleBtn: null, blocked }); y += rh + 12; continue; }
+      const btn = button(w - 70 - 190, y + rh - (blocked ? 86 : 84), 190, 66, label, { fontSize: 26, stroke: c?.ok ? CONFIG.colors.good : CONFIG.colors.accent2, color: !lv || c?.ok ? CONFIG.colors.text : CONFIG.colors.textMuted });
+      const styleBtn = lv && st.level > 0 && def.styles ? button(w - 70 - 190, y + 14, 190, 56, 'STYLE', { fontSize: 22 }) : null;
+      rows.push({ kind: 'room', key: k, def, st, lv, c, y, h: rh, btn, styleBtn, blocked });
       y += rh + 12;
     }
   } else if (lodgeTab === 'board') {
@@ -821,7 +850,10 @@ function buildLodgeRows() {
       y += rh;
     });
   } else if (lodgeTab === 'shop') {
-    return buildShopRows(LODGE_TOP + 10, 96).map((r) => ({ ...r, shopRow: true }));
+    let rows2 = buildShopRows(LODGE_TOP + 10, 96);
+    const bottom = rows2.length ? rows2[rows2.length - 1].y + 96 : 0;
+    if (bottom > h - 110) rows2 = buildShopRows(LODGE_TOP + 10, Math.floor((96 * (h - 110 - LODGE_TOP - 40)) / (bottom - LODGE_TOP - 10)));
+    return rows2.map((r) => ({ ...r, shopRow: true }));
   }
   return rows;
 }
@@ -844,6 +876,7 @@ function lodgeAction(tap) {
     if (!r.btn || !hit(r.btn, tap)) continue;
     if (r.kind === 'room') {
       if (!r.lv) { styleRoom = r.key; state = 'style'; audio.play('click'); return; }
+      if (r.blocked) { fx.screenText(`Restore the ${roomDef(r.blocked).name} first`, CONFIG.colors.accent2, 30); audio.play('miss', { volume: 0.5 }); return; }
       if (!r.c.ok) {
         fx.screenText(!r.c.match.ok ? 'Keep the fish it needs in your cooler first' : `Need $${r.lv.cost}`, CONFIG.colors.danger, 28);
         audio.play('miss'); return;
@@ -898,21 +931,23 @@ function drawLodge(ctx) {
       ctx.globalAlpha = 1;
     } else if (r.kind === 'room') {
       const style = r.st.level > 0 && r.def.styles ? r.def.styles[r.st.style ?? 0].name : null;
-      text(ctx, r.def.name, 74, r.y + 36, { size: 28, weight: 900, align: 'left' });
+      text(ctx, r.def.name, 74, r.y + 34, { size: 27, weight: 900, align: 'left', maxWidth: (r.styleBtn ? r.styleBtn.x : w - 70) - 90 });
       const status = r.st.level === 0 ? 'Broken down' : `Restored${r.def.levels.length > 1 ? ` · level ${r.st.level}/${r.def.levels.length}` : ''}${style ? ` · ${style}` : ''}`;
-      text(ctx, status, 74, r.y + 68, { size: 19, weight: 800, align: 'left', color: r.st.level ? good : CONFIG.colors.danger, maxWidth: r.styleBtn ? r.styleBtn.x - 90 : w - 150 });
-      if (r.lv) {
-        let ly = r.y + 106;
-        text(ctx, `Needs $${r.lv.cost} +`, 74, ly, { size: 20, weight: 800, align: 'left', color: r.c.cash ? good : CONFIG.colors.accent });
+      text(ctx, status, 74, r.y + 64, { size: 18, weight: 800, align: 'left', color: r.st.level ? good : CONFIG.colors.danger, maxWidth: r.styleBtn ? r.styleBtn.x - 90 : w - 150 });
+      if (r.blocked) {
+        text(ctx, `Restore the ${roomDef(r.blocked).name} first`, 74, r.y + 90, { size: 18, weight: 700, align: 'left', color: muted, maxWidth: r.btn.x - 90 });
+      } else if (r.lv) {
+        let ly = r.y + 94;
+        text(ctx, `Needs $${r.lv.cost} +`, 74, ly, { size: 19, weight: 800, align: 'left', color: r.c.cash ? good : CONFIG.colors.accent });
         for (const p of r.c.match.progress) {
-          ly += 32;
+          ly += 28;
           const ok = p.have >= p.need;
-          text(ctx, `${ok ? '✓' : '·'} ${p.label}  (${Math.min(p.have, p.need)}/${p.need})`, 90, ly, { size: 20, weight: 700, align: 'left', color: ok ? good : CONFIG.colors.text, maxWidth: r.btn.x - 110 });
+          text(ctx, `${ok ? '✓' : '·'} ${p.label}  (${Math.min(p.have, p.need)}/${p.need})`, 90, ly, { size: 19, weight: 700, align: 'left', color: ok ? good : CONFIG.colors.text, maxWidth: r.btn.x - 110 });
         }
-        text(ctx, `Unlocks: ${r.lv.unlocks}`, 74, r.y + r.h - 22, { size: 17, weight: 700, align: 'left', color: CONFIG.colors.accent2, maxWidth: r.btn.x - 90 });
+        text(ctx, `Unlocks: ${r.lv.unlocks}`, 74, r.y + r.h - 16, { size: 16, weight: 700, align: 'left', color: CONFIG.colors.accent2, maxWidth: r.btn.x - 90 });
         if (r.styleBtn) drawButton(ctx, r.styleBtn);
-      } else text(ctx, 'Fully restored', 74, r.y + 96, { size: 20, weight: 700, align: 'left', color: muted });
-      drawButton(ctx, r.btn);
+      } else text(ctx, 'Fully restored', 74, r.y + 90, { size: 19, weight: 700, align: 'left', color: muted });
+      if (r.btn) drawButton(ctx, r.btn);
     } else if (r.kind === 'order') {
       if (!r.s.order) {
         const sec = Math.max(0, r.s.wait);
@@ -979,6 +1014,82 @@ function drawStyle(ctx) {
     ctx.fillStyle = '#4a2e18'; ctx.fillRect(px + 66, py + 66, 28, 44);
     text(ctx, b.s.name, x + 230, y + bh / 2, { size: 30, weight: 900, align: 'left' });
   }
+}
+
+// ---------------- guests ----------------
+function guestButtons() {
+  const { width: w, height: h } = screen;
+  return { fill: button(w / 2 - 170, h - 330, 340, 88, 'GIVE FISH', { fontSize: 30, stroke: CONFIG.colors.good }), close: button(w / 2 - 110, h - 226, 220, 64, 'CLOSE', { fontSize: 24 }) };
+}
+
+function updateGuest() {
+  const gst = inv.lodge.guests[guestIdx];
+  if (!gst) { state = 'explore'; return; }
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  const b = guestButtons();
+  if (hit(b.close, tap)) { state = 'explore'; audio.play('click'); return; }
+  if (gst.order && hit(b.fill, tap)) {
+    if (!canFillGuest(guestIdx).ok) { fx.screenText('Keep the fish they want in your cooler first', CONFIG.colors.danger, 28); audio.play('miss'); return; }
+    const name = guestInfo(gst).name;
+    const pay = fillGuest(guestIdx);
+    fx.screenText(`${name} paid $${pay}!`, CONFIG.colors.accent, 40);
+    audio.play('coin'); audio.play('fanfare', { volume: 0.6 }); juice.flash(CONFIG.colors.good, 0.15); haptic(40);
+  }
+}
+
+function drawGuest(ctx) {
+  const { width: w, height: h } = screen;
+  const gst = inv.lodge.guests[guestIdx];
+  if (!gst) return;
+  const r = guestInfo(gst), muted = CONFIG.colors.textMuted;
+  ctx.globalAlpha = 0.6; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  ctx.fillStyle = CONFIG.colors.card; roundRect(ctx, 30, 170, w - 60, h - 360, 26); ctx.fill();
+  ctx.strokeStyle = CONFIG.colors.accent2; ctx.lineWidth = 4; ctx.stroke();
+  ctx.save(); ctx.translate(w / 2, 420); ctx.scale(3, 3); villager(ctx, 0, 0, r.shirt, r.hair, t, 0, false); ctx.restore();
+  text(ctx, r.name, w / 2, 470, { size: 36, weight: 900, stroke: 5 });
+  const mins = Math.max(0, gst.left);
+  text(ctx, `Staying in a cabin · ${Math.floor(mins / 60)}:${String(Math.floor(mins % 60)).padStart(2, '0')} left`, w / 2, 510, { size: 18, weight: 700, color: muted });
+  let y = 570;
+  const line = gst.order ? `"${r.hello}"` : '"Thank you so much! Best stay ever."';
+  for (const ln of wrapText(ctx, line, w - 140, 24)) { text(ctx, ln, w / 2, y, { size: 24, weight: 700, color: '#fff4dc' }); y += 34; }
+  if (gst.order) {
+    const c = canFillGuest(guestIdx), p = c.match.progress[0];
+    y += 20;
+    text(ctx, 'Looking for', w / 2, y, { size: 20, weight: 800, color: muted }); y += 44;
+    text(ctx, p.label, w / 2, y, { size: 34, weight: 900, maxWidth: w - 120 }); y += 42;
+    text(ctx, `In your cooler: ${Math.min(p.have, p.need)}/${p.need}`, w / 2, y, { size: 22, weight: 800, color: c.ok ? CONFIG.colors.good : muted }); y += 46;
+    text(ctx, `Pays $${gst.order.reward} + $${gst.order.tip} tip`, w / 2, y, { size: 28, weight: 900, color: CONFIG.colors.accent });
+  }
+  const b = guestButtons();
+  if (gst.order) { b.fill.color = canFillGuest(guestIdx).ok ? CONFIG.colors.text : muted; drawButton(ctx, b.fill); }
+  drawButton(ctx, b.close);
+}
+
+// ---------------- fish finder (boat gear) ----------------
+const ZONE_NAMES = { shallows: 'Shallows', weeds: 'Weed beds', deep: 'Deep water', pilings: 'Dock pilings' };
+function drawFinder(ctx) {
+  const F = CONFIG.lodge.boatGear.finder;
+  const x = 24, y = 150, pw = 330, ph = 112;
+  const at = state === 'waiting' ? lure : player;
+  const depth = depthAtLake(at.x, at.y), zone = zoneAt(at.x, at.y);
+  const table = venueTables()[zone] || {};
+  const likely = Object.entries(table).filter(([k]) => { const d = CONFIG.species[k]; return d && d.rarity !== 'junk' && d.rarity !== 'legendary'; })
+    .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => (known(k) ? CONFIG.species[k].name : '???'));
+  ctx.fillStyle = 'rgba(10,25,35,.82)'; roundRect(ctx, x, y, pw, ph, 14); ctx.fill();
+  ctx.strokeStyle = '#5fd3c4'; ctx.lineWidth = 2.5; ctx.stroke();
+  text(ctx, 'FISH FINDER', x + 16, y + 20, { size: 15, weight: 900, align: 'left', color: '#5fd3c4' });
+  text(ctx, `${Math.round(depth * F.maxDepthFt)} ft · ${ZONE_NAMES[zone] || zone}`, x + 16, y + 50, { size: 22, weight: 900, align: 'left' });
+  text(ctx, `Likely: ${likely.join(', ')}`, x + 16, y + 84, { size: 17, weight: 700, align: 'left', color: '#cfeee9', maxWidth: pw - 100 });
+  // little sonar sweep
+  const cx = x + pw - 44, cy = y + ph / 2;
+  ctx.strokeStyle = 'rgba(95,211,196,.5)'; ctx.lineWidth = 2;
+  for (const rr of [12, 24, 36]) { ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke(); }
+  const a = t * 2.5;
+  ctx.strokeStyle = '#5fd3c4'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 36, cy + Math.sin(a) * 36); ctx.stroke();
+  for (let i = 0; i < 3; i++) { const fa = i * 2.1 + 0.5, fr = 14 + i * 8; ctx.globalAlpha = 0.4 + 0.6 * Math.max(0, Math.cos(a - fa)); ctx.fillStyle = '#ffe48a'; ctx.beginPath(); ctx.arc(cx + Math.cos(fa) * fr, cy + Math.sin(fa) * fr, 3, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
 }
 
 // ---------------- Grandpa's letter (first run) ----------------
@@ -1370,7 +1481,8 @@ const mainDockTip = () => {
   return { x: d.x + d.w - 30, y: d.y + d.h / 2 };
 };
 function canBoard() {
-  if (!boatRented || player.boat || !VENUE.boatRental) return false;
+  if (player.boat) return false;
+  if (!ownsBoat() && !(VENUE.boatRental && boatRented)) return false;
   const tip = mainDockTip();
   return Math.hypot(player.x - tip.x, player.y - tip.y) < T().player.boardRange;
 }

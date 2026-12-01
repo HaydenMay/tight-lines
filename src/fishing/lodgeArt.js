@@ -455,10 +455,12 @@ export function drawLodgeArt(ctx, ox, oy, st = {}, t = 0) {
     lanternString(ctx, 452, 200, 486, 260, t, 10);
     cafeTable(ctx, 392, 352, pal.awning1, '#ffffff');
     cafeTable(ctx, 458, 326, '#5fb3d9', '#ffffff');
-    villager(ctx, 368, 352, '#e98aa4', '#6b4a2e', t, 0);
-    villager(ctx, 482, 326, '#7cc576', '#e8c36a', t, 1.7);
-    villager(ctx, 196 + Math.sin(t * 0.4) * 24, 318, '#f2c94c', '#3b2a20', t, 0.6, true);
-    villager(ctx, 80, 300, '#8fb8ff', '#c46a3a', t, 2.4);
+    if (st.people !== false) {
+      villager(ctx, 368, 352, '#e98aa4', '#6b4a2e', t, 0);
+      villager(ctx, 482, 326, '#7cc576', '#e8c36a', t, 1.7);
+      villager(ctx, 196 + Math.sin(t * 0.4) * 24, 318, '#f2c94c', '#3b2a20', t, 0.6, true);
+      villager(ctx, 80, 300, '#8fb8ff', '#c46a3a', t, 2.4);
+    }
   }
   ctx.restore();
 }

@@ -330,6 +330,26 @@ export const CONFIG = {
     ],
     board: { slots: 3, refresh: 120, rewardMult: 2, rewardBonus: 15, minChance: 0.4, minFrac: 0.3, maxCount: 3 },
     requesters: ['Marge from the diner', 'Coach Ray', 'The Hendersons', 'Mrs. Pell', 'Tiny', 'Pastor Jim', 'Old Gus', 'The Scouts'],
+    // Boat gear, sold in the lodge shop once the Boathouse is restored
+    boatGear: {
+      motor: { name: 'Trolling Motor', price: 450, speedMult: 1.7, desc: 'Your boat moves 1.7× faster' },
+      finder: { name: 'Fish Finder', price: 650, maxDepthFt: 32, desc: 'Shows depth, water type and what usually bites there' },
+    },
+    // Guests stay in the cabins and ask for bigger, pickier catches than the board
+    guests: {
+      arriveEvery: 60,       // seconds until an empty cabin gets a new guest
+      stay: 480,             // seconds a guest stays (play time)
+      requestsPerStay: 2,
+      rewardMult: 3, tip: [10, 60], minFrac: 0.45,
+      roster: [
+        { name: 'Dot & Walt', shirt: '#e98aa4', hair: '#d9d9d9', hello: 'We drove up for the sunsets. And the fish fry!', likes: { group: 'panfish' } },
+        { name: 'Chef Remy', shirt: '#f4f1ea', hair: '#3b2a20', hello: 'My special tonight needs something fresh from the lake.', likes: { keys: ['bass', 'walleye', 'trout', 'smallmouth', 'whiteBass'] } },
+        { name: 'Professor Ana', shirt: '#7cc576', hair: '#6b4a2e', hello: 'I study big fish. The bigger the better!', big: true },
+        { name: 'The Kowalskis', shirt: '#8fb8ff', hair: '#e8c36a', hello: 'The kids have never seen a real catfish up close!', likes: { group: 'bottom' } },
+        { name: 'Lucky Lou', shirt: '#f2c94c', hair: '#c46a3a', hello: "I heard there's something huge out in the deep...", likes: { rarity: ['uncommon', 'rare'] }, big: true },
+        { name: 'Scout Troop 12', shirt: '#c79bf2', hair: '#6b4a2e', hello: "We're earning our fishing badges! Can you help?", likes: { group: 'panfish' }, count: 3 },
+      ],
+    },
     groups: {
       panfish: { name: 'panfish', keys: ['bluegill', 'perch', 'crappie', 'whiteBass'] },
       predator: { name: 'predator fish', keys: ['bass', 'pike', 'walleye', 'smallmouth', 'muskie', 'trout'] },
@@ -350,9 +370,26 @@ export const CONFIG = {
           { name: 'Forest Green', wall: '#bccb8e', trim: '#fff4dc', roof: '#4f8f5a', awning: '#f2a65a' },
         ],
       },
-      boathouse: { name: 'Boathouse', soon: 1, blurb: 'Your own boat at every lake, plus a motor, fish finder and livewell.' },
+      boathouse: {
+        name: 'Boathouse', requires: { tackle: 1 },
+        blurb: 'Your own boat at every lake, plus boat gear.',
+        levels: [
+          { cost: 350, bundle: [{ key: 'catfish', n: 1, min: 3 }, { key: 'bass', n: 2, min: 2 }, { key: 'crappie', n: 2 }],
+            unlocks: 'Your own row boat at every lake, boat gear in the shop' },
+        ],
+      },
       aquarium: { name: 'Aquarium & Trophy Wall', soon: 1, blurb: 'Stock tanks with live catches. Hang your legends on the wall.' },
-      cafe: { name: 'Café & Cabins', soon: 1, blurb: 'Guests come to stay, and they all want fish.' },
+      cafe: {
+        name: 'Caf\u00e9 & Cabins', requires: { boathouse: 1 },
+        blurb: 'Guests come to stay, and they all want fish.',
+        cabins: [0, 2, 3],   // guests at once, by level
+        levels: [
+          { cost: 700, bundle: [{ group: 'panfish', n: 4 }, { key: 'catfish', n: 2 }, { key: 'trout', n: 1 }],
+            unlocks: 'Guests come to stay (2 cabins)' },
+          { cost: 1800, bundle: [{ key: 'walleye', n: 2, min: 4 }, { key: 'pike', n: 1, min: 8 }, { group: 'bottom', n: 2, min: 10 }],
+            unlocks: 'A third cabin (3 guests at once)' },
+        ],
+      },
     },
   },
 

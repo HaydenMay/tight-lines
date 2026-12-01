@@ -11,7 +11,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export function freshLodge() {
   const rooms = {};
   for (const k of Object.keys(CONFIG.lodge.rooms)) rooms[k] = { level: 0, style: null };
-  return { rooms, board: [], seenLetter: false, coolerLevel: 0 };
+  return { rooms, board: [], seenLetter: false, coolerLevel: 0, gear: {}, guests: [], guestWait: 0 };
 }
 
 export function ensureLodge() {
@@ -20,6 +20,9 @@ export function ensureLodge() {
   for (const k of Object.keys(base.rooms)) if (!inv.lodge.rooms?.[k]) { inv.lodge.rooms = inv.lodge.rooms || {}; inv.lodge.rooms[k] = base.rooms[k]; }
   if (!Array.isArray(inv.lodge.board)) inv.lodge.board = [];
   if (!Array.isArray(inv.cooler)) inv.cooler = [];
+  if (!inv.lodge.gear) inv.lodge.gear = {};
+  if (!Array.isArray(inv.lodge.guests)) inv.lodge.guests = [];
+  if (typeof inv.lodge.guestWait !== 'number') inv.lodge.guestWait = 0;
 }
 
 // ---------- cooler ----------
@@ -82,9 +85,15 @@ export function nextLevel(k) {
 }
 export const shopLevel = () => inv.lodge?.rooms?.tackle?.level || 0;
 
+export function blockedBy(k) {
+  const req = roomDef(k).requires || {};
+  for (const [rk, lv] of Object.entries(req)) if ((roomState(rk)?.level || 0) < lv) return rk;
+  return null;
+}
+
 export function canRestore(k) {
   const lv = nextLevel(k);
-  if (!lv) return { ok: false };
+  if (!lv || blockedBy(k)) return { ok: false, lv, blocked: blockedBy(k), match: lv ? matchBundle(lv.bundle) : null };
   const m = matchBundle(lv.bundle);
   return { ok: m.ok && inv.money >= lv.cost, cash: inv.money >= lv.cost, match: m, lv };
 }
@@ -123,17 +132,22 @@ function accessibleSpecies() {
 
 const refWeight = (d, min) => Math.max(min || 0, (d.minWeight + d.maxWeight) / 2);
 
-export function makeOrder(avoid = [], avoidWho = []) {
-  const B = L().board;
+// opts: { likes: {group|keys|rarity}, big, count, rewardMult, minFrac }  (used by guests)
+export function makeOrder(avoid = [], avoidWho = [], opts = {}) {
+  const B = { ...L().board, ...(opts.rewardMult ? { rewardMult: opts.rewardMult } : {}), ...(opts.minFrac ? { minFrac: opts.minFrac } : {}), ...(opts.big ? { minChance: 1 } : {}) };
   const pool = accessibleSpecies();
+  const lk = opts.likes || {};
+  if (lk.keys) for (const k of Object.keys(pool)) if (!lk.keys.includes(k)) delete pool[k];
+  if (lk.rarity) for (const k of Object.keys(pool)) if (!lk.rarity.includes(CONFIG.species[k].rarity)) delete pool[k];
   const keys = Object.keys(pool).filter((k) => !avoid.includes(k));
-  if (!keys.length) return null;
+  if (!keys.length) return opts.likes ? makeOrder(avoid, avoidWho, { ...opts, likes: null }) : null;
   let item, valueEach;
-  const groups = Object.entries(L().groups).filter(([, g]) => g.keys.some((k) => pool[k]));
-  if (Math.random() < 0.25 && groups.length) {
+  let groups = Object.entries(L().groups).filter(([, g]) => g.keys.some((k) => pool[k]));
+  if (lk.group) groups = groups.filter(([gk]) => gk === lk.group);
+  if ((lk.group || Math.random() < 0.25) && groups.length) {
     const [gk, g] = pick(groups);
     const members = g.keys.filter((k) => pool[k]);
-    const n = Math.floor(rand(2, B.maxCount + 1));
+    const n = opts.count || Math.floor(rand(2, B.maxCount + 1));
     valueEach = members.reduce((s, k) => s + fishValue(CONFIG.species[k], refWeight(CONFIG.species[k])), 0) / members.length;
     item = { group: gk, n };
   } else {
@@ -147,6 +161,7 @@ export function makeOrder(avoid = [], avoidWho = []) {
     valueEach = fishValue(d, refWeight(d, min));
   }
   const reward = Math.round(valueEach * item.n * B.rewardMult + B.rewardBonus);
+  if (opts.who) return { who: opts.who, items: [item], reward };
   const people = L().requesters.filter((p) => !avoidWho.includes(p));
   return { who: pick(people.length ? people : L().requesters), items: [item], reward };
 }
@@ -196,6 +211,8 @@ export function fillOrder(i) {
 export function wantedFor(info) {
   if (!info || info.junk || info.rarity === 'legendary') return null;
   const f = { key: info.key, weight: info.weight };
+  const guest = (inv.lodge.guests || []).find((g) => g.order && g.order.items.some((it) => fits(it, f)));
+  if (guest) return `${guestInfo(guest).name} wants this!`;
   if (inv.lodge.board.some((s) => s.order && s.order.items.some((it) => fits(it, f)))) return 'Wanted on the request board';
   for (const k of Object.keys(L().rooms)) {
     const lv = nextLevel(k);
@@ -204,15 +221,89 @@ export function wantedFor(info) {
   return null;
 }
 
-// The next thing to aim for (shown under the money)
+// The next thing to aim for (shown under the money): the cheapest room you can work on now
 export function goalText() {
+  let best = null;
   for (const k of Object.keys(L().rooms)) {
     const lv = nextLevel(k);
-    if (!lv) continue;
-    const m = matchBundle(lv.bundle);
-    const have = m.progress.reduce((s, p) => s + Math.min(p.have, p.need), 0), need = m.progress.reduce((s, p) => s + p.need, 0);
-    const verb = roomState(k).level === 0 ? 'Restore' : 'Upgrade';
-    return `Goal: ${verb} the ${roomDef(k).name} · fish ${have}/${need} · $${Math.min(inv.money, lv.cost)}/${lv.cost}`;
+    if (!lv || blockedBy(k)) continue;
+    if (!best || lv.cost < best.lv.cost) best = { k, lv };
   }
-  return null;
+  if (!best) return null;
+  const m = matchBundle(best.lv.bundle);
+  const have = m.progress.reduce((s, p) => s + Math.min(p.have, p.need), 0), need = m.progress.reduce((s, p) => s + p.need, 0);
+  const verb = roomState(best.k).level === 0 ? 'Restore' : 'Upgrade';
+  return `Goal: ${verb} the ${roomDef(best.k).name} · fish ${have}/${need} · $${Math.min(inv.money, best.lv.cost)}/${best.lv.cost}`;
+}
+
+// ---------- boat ----------
+export const ownsBoat = () => (inv.lodge?.rooms?.boathouse?.level || 0) > 0;
+export const hasGear = (k) => !!inv.lodge?.gear?.[k];
+export function buyGear(k) {
+  const g = L().boatGear[k];
+  if (!g || hasGear(k) || !ownsBoat() || inv.money < g.price) return false;
+  inv.money -= g.price; inv.lodge.gear[k] = true; inv.save();
+  return true;
+}
+
+// ---------- guests ----------
+export function cabinCount() {
+  const def = roomDef('cafe');
+  return def.cabins ? def.cabins[roomState('cafe').level] || 0 : 0;
+}
+
+function newGuestOrder(g) {
+  const G = L().guests, r = G.roster[g.r];
+  const avoid = inv.lodge.guests.filter((o) => o !== g && o.order).map((o) => o.order.items[0].key).filter(Boolean);
+  const o = makeOrder(avoid, [], { likes: r.likes, big: r.big, count: r.count, rewardMult: G.rewardMult, minFrac: G.minFrac, who: r.name });
+  if (o) o.tip = Math.round(rand(G.tip[0], G.tip[1]));
+  return o;
+}
+
+export function tickGuests(dt) {
+  const G = L().guests, list = inv.lodge.guests, cabins = cabinCount();
+  let changed = false;
+  for (const g of list) g.left -= dt;
+  const before = list.length;
+  inv.lodge.guests = list.filter((g) => g.left > 0);
+  if (inv.lodge.guests.length !== before) changed = true;
+  if (inv.lodge.guests.length < cabins) {
+    inv.lodge.guestWait -= dt;
+    if (inv.lodge.guestWait <= 0) {
+      const taken = inv.lodge.guests.map((g) => g.r);
+      const free = G.roster.map((_, i) => i).filter((i) => !taken.includes(i));
+      if (free.length) {
+        const g = { r: free[Math.floor(Math.random() * free.length)], left: G.stay, filled: 0, order: null };
+        g.order = newGuestOrder(g);
+        inv.lodge.guests.push(g);
+        changed = true;
+      }
+      inv.lodge.guestWait = G.arriveEvery;
+    }
+  }
+  if (changed) inv.save();
+  return changed;
+}
+
+export const guestInfo = (g) => L().guests.roster[g.r];
+
+export function canFillGuest(i) {
+  const g = inv.lodge.guests[i];
+  if (!g?.order) return { ok: false };
+  const m = matchBundle(g.order.items);
+  return { ok: m.ok, match: m };
+}
+
+export function fillGuest(i) {
+  const c = canFillGuest(i);
+  if (!c.ok) return 0;
+  const g = inv.lodge.guests[i];
+  removeFish(c.match.picks);
+  const pay = g.order.reward + (g.order.tip || 0);
+  inv.money += pay;
+  g.filled++;
+  if (g.filled >= L().guests.requestsPerStay) { g.order = null; g.left = Math.min(g.left, 12); }   // happy: checks out soon
+  else g.order = newGuestOrder(g);
+  inv.save();
+  return pay;
 }

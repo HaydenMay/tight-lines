@@ -25,7 +25,7 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
 Grandpa left you his run-down lodge by the main dock. Bring it back one catch at a time:
 - On a catch card, tap **KEEP** to put the fish in your **cooler** (6 slots; bigger coolers in the shop). Cards say when a fish is **wanted** somewhere.
 - Walk up to a spot at the lodge: the **front door** (restore rooms), the **request board**, the **tackle counter**, **your cooler** (the red one), or the **boathouse doors**. Each opens the lodge panel on its tab:
-  - **ROOMS:** restore rooms with cash plus a fish bundle, then pick a style. The **Tackle Shop** comes first (it unlocks better bait, rods and coolers). The Boathouse, Aquarium and Café are coming.
+  - **ROOMS:** restore rooms with cash plus a fish bundle (Tackle Shop → Boathouse → Café & Cabins). The **Tackle Shop** stocks better bait, rods and coolers; the **Boathouse** gives you your own boat at every lake plus boat gear (Trolling Motor, Fish Finder); the **Café & Cabins** bring guests who sit on the patio and pay well for the fish they want (walk up and TALK to them). The Aquarium is coming.
   - **BOARD:** locals post fish requests that pay much better than selling. New ones show up a couple of minutes after you fill one.
   - **COOLER:** your kept fish (you can sell them here too).
   - **SHOP:** bait, rods and coolers. What's in stock depends on the Tackle Shop's level.
