@@ -47,7 +47,36 @@ function makeEdition(key) {
     species: rule === 'species' ? pool[randInt(0, pool.length - 1)] : null,
     legend: ev.legend || null,
     rivals: randInt(ev.rivalsMin, ev.rivalsMax),
+    sponsor: makeSponsor(key),
   };
+}
+
+// A sponsor deal for an event (none for legend hunts, or before the lodge's Tackle Shop is open)
+export function makeSponsor(key) {
+  const ev = CONFIG.events[key], S = CONFIG.sponsors;
+  if (!S || ev.type === 'legend') return null;
+  if ((inv.lodge?.rooms?.[S.unlockRoom]?.level || 0) < 1 || Math.random() > S.chance) return null;
+  const d = S.list[randInt(0, S.list.length - 1)];
+  const sp = { name: d.name, goal: d.goal, bonus: Math.round(d.bonus * (ev.sponsorMult || 1)) };
+  if (d.goal === 'species') { const pool = ev.huntPool || CONFIG.speciesHuntPool; sp.key = pool[randInt(0, pool.length - 1)]; }
+  if (d.goal === 'big') sp.lb = ev.bigLb || d.lb;
+  if (d.goal === 'count') sp.n = d.n;
+  return sp;
+}
+
+export function sponsorText(sp) {
+  if (!sp) return '';
+  const goal = sp.goal === 'podium' ? 'Finish top 3' : sp.goal === 'species' ? `Land a ${CONFIG.species[sp.key]?.name || sp.key}`
+    : sp.goal === 'big' ? `Land a fish over ${sp.lb} lb` : `Land ${sp.n} fish`;
+  return `${goal} → +$${sp.bonus}`;
+}
+
+function sponsorMet(sp, mine, place, score) {
+  const fish = mine.filter((c) => !c.junk);
+  if (sp.goal === 'podium') return place <= 3 && score > 0;
+  if (sp.goal === 'species') return fish.some((c) => c.key === sp.key);
+  if (sp.goal === 'big') return fish.some((c) => c.weight >= sp.lb);
+  return fish.length >= sp.n;
 }
 
 function editionValid(key, l) {
@@ -65,6 +94,7 @@ export const career = {
     this.stats = { entered: 0, wins: 0, podiums: 0, legends: 0, ...storage.get('career', {}) };
     this.listings = storage.get('listings', {});
     for (const k of Object.keys(CONFIG.events)) if (!editionValid(k, this.listings[k])) this.listings[k] = makeEdition(k);
+    for (const k of Object.keys(CONFIG.events)) if (this.listings[k] && this.listings[k].sponsor === undefined) this.listings[k].sponsor = makeSponsor(k);
     for (const k of Object.keys(this.listings)) if (!CONFIG.events[k]) delete this.listings[k];
     this.save();
   },
@@ -240,11 +270,17 @@ export class Tournament {
     const place = rows.findIndex((r) => r.you) + 1;
     const me = rows[place - 1];
     inv.money += me.prize;
+    let sponsor = null;
+    if (this.ed.sponsor) {
+      const met = sponsorMet(this.ed.sponsor, this.mine, place, me.score);
+      sponsor = { ...this.ed.sponsor, met };
+      if (met) inv.money += this.ed.sponsor.bonus;
+    }
     inv.save();
     if (place <= 3 && me.score > 0) career.stats.podiums++;
     if (place === 1 && me.score > 0) career.stats.wins++;
     career.save();
     career.refresh(this.key);
-    return { rows, place, prize: me.prize, score: me.score };
+    return { rows, place, prize: me.prize, score: me.score, sponsor };
   }
 }

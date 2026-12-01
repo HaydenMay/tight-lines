@@ -330,6 +330,14 @@ export const CONFIG = {
     ],
     board: { slots: 3, refresh: 120, rewardMult: 2, rewardBonus: 15, minChance: 0.4, minFrac: 0.3, maxCount: 3 },
     requesters: ['Marge from the diner', 'Coach Ray', 'The Hendersons', 'Mrs. Pell', 'Tiny', 'Pastor Jim', 'Old Gus', 'The Scouts'],
+    // Aquarium tanks: stock one live fish of each species. A full tank gives its perk.
+    // perk types: boardSlots (+N request board slots), cooler (+N cooler slots), tip (guests tip ×(1+N))
+    tanks: {
+      panfish: { name: 'Panfish Tank', keys: ['bluegill', 'perch', 'crappie', 'whiteBass'], perk: { type: 'boardSlots', amount: 1, text: '+1 request board slot' } },
+      predator: { name: 'Predator Tank', keys: ['bass', 'smallmouth', 'pike', 'walleye', 'trout'], perk: { type: 'tip', amount: 0.5, text: 'Guests tip 50% more' } },
+      bottom: { name: 'Bottom Tank', keys: ['catfish', 'carp', 'sturgeon'], perk: { type: 'cooler', amount: 3, text: '+3 cooler slots' } },
+    },
+    trophyLegends: ['whiskers', 'duchess'],
     // Boat gear, sold in the lodge shop once the Boathouse is restored
     boatGear: {
       motor: { name: 'Trolling Motor', price: 450, speedMult: 1.7, desc: 'Your boat moves 1.7× faster' },
@@ -378,7 +386,14 @@ export const CONFIG = {
             unlocks: 'Your own row boat at every lake, boat gear in the shop' },
         ],
       },
-      aquarium: { name: 'Aquarium & Trophy Wall', soon: 1, blurb: 'Stock tanks with live catches. Hang your legends on the wall.' },
+      aquarium: {
+        name: 'Aquarium & Trophy Wall', requires: { boathouse: 1 },
+        blurb: 'Stock tanks with live catches. Hang your legends on the wall.',
+        levels: [
+          { cost: 500, bundle: [{ key: 'pike', n: 1, min: 3 }, { key: 'walleye', n: 1 }, { key: 'trout', n: 1 }],
+            unlocks: 'Fish tanks to stock (each full tank gives a perk) + the Trophy Wall' },
+        ],
+      },
       cafe: {
         name: 'Caf\u00e9 & Cabins', requires: { boathouse: 1 },
         blurb: 'Guests come to stay, and they all want fish.',
@@ -452,9 +467,21 @@ export const CONFIG = {
   events: {
     pondDerby: { name: 'Pond Derby', venue: 'home', venueName: 'Home Pond', rule: 'rotate', rules: ['biggest', 'bag5', 'species', 'variety'], fee: 25, bonus: 150, rivalsMin: 3, rivalsMax: 4, duration: 300, rivalSkill: 1.0, rivalRod: 'oldRod', locked: 0 },
     whiskersHunt: { name: 'Legend Hunt: Old Whiskers', type: 'legend', legend: 'whiskers', venue: 'home', venueName: 'Home Pond', rule: 'legend', fee: 50, bounty: 600, rivalsMin: 4, rivalsMax: 5, duration: 360, rivalSkill: 1.1, rivalRod: 'graphite', locked: 0 },
-    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'rotate', rules: ['bag5', 'biggest', 'species', 'variety'], huntPool: ['whiteBass', 'smallmouth', 'bass', 'walleye', 'crappie'], fee: 100, bonus: 600, rivalsMin: 5, rivalsMax: 5, duration: 300, rivalSkill: 1.25, rivalRod: 'graphite', requires: 'county' },
+    countyOpen: { sponsorMult: 2.5, bigLb: 9, name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'rotate', rules: ['bag5', 'biggest', 'species', 'variety'], huntPool: ['whiteBass', 'smallmouth', 'bass', 'walleye', 'crappie'], fee: 100, bonus: 600, rivalsMin: 5, rivalsMax: 5, duration: 300, rivalSkill: 1.25, rivalRod: 'graphite', requires: 'county' },
     duchessHunt: { name: 'Legend Hunt: The Duchess', type: 'legend', legend: 'duchess', venue: 'county', venueName: 'County Lake', rule: 'legend', fee: 120, bounty: 1500, rivalsMin: 5, rivalsMax: 6, duration: 420, rivalSkill: 1.3, rivalRod: 'graphite', requires: 'county' },
     riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'bag5'], fee: 200, bonus: 1200, rivalsMin: 6, rivalsMax: 6, duration: 300, rivalSkill: 1.5, rivalRod: 'pro', requires: 'river' },
+  },
+
+  // Tournament sponsors: show up once the Tackle Shop is restored (the lodge is on the map).
+  // goal: podium (top 3) | species (catch one) | big (one fish over lb) | count (land n fish). bonus × event sponsorMult
+  sponsors: {
+    unlockRoom: 'tackle', chance: 0.8,
+    list: [
+      { name: 'Reel Deal Tackle', goal: 'podium', bonus: 120 },
+      { name: 'Lakeside Bait Co.', goal: 'species', bonus: 80 },
+      { name: "Big Bob's Boats", goal: 'big', lb: 4, bonus: 100 },
+      { name: "Marge's Diner", goal: 'count', n: 6, bonus: 70 },
+    ],
   },
 
   ruleDefs: {

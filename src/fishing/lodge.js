@@ -11,7 +11,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export function freshLodge() {
   const rooms = {};
   for (const k of Object.keys(CONFIG.lodge.rooms)) rooms[k] = { level: 0, style: null };
-  return { rooms, board: [], seenLetter: false, coolerLevel: 0, gear: {}, guests: [], guestWait: 0 };
+  return { rooms, board: [], seenLetter: false, coolerLevel: 0, gear: {}, guests: [], guestWait: 0, tanks: {} };
 }
 
 export function ensureLodge() {
@@ -21,6 +21,7 @@ export function ensureLodge() {
   if (!Array.isArray(inv.lodge.board)) inv.lodge.board = [];
   if (!Array.isArray(inv.cooler)) inv.cooler = [];
   if (!inv.lodge.gear) inv.lodge.gear = {};
+  if (!inv.lodge.tanks) inv.lodge.tanks = {};
   if (!Array.isArray(inv.lodge.guests)) inv.lodge.guests = [];
   if (typeof inv.lodge.guestWait !== 'number') inv.lodge.guestWait = 0;
 }
@@ -28,7 +29,7 @@ export function ensureLodge() {
 // ---------- cooler ----------
 export function coolerCap() {
   const lv = inv.lodge?.coolerLevel || 0;
-  return lv > 0 ? L().coolers[lv - 1].slots : L().coolerSlots;
+  return (lv > 0 ? L().coolers[lv - 1].slots : L().coolerSlots) + perk('cooler');
 }
 export const coolerFull = () => inv.cooler.length >= coolerCap();
 
@@ -166,10 +167,12 @@ export function makeOrder(avoid = [], avoidWho = [], opts = {}) {
   return { who: pick(people.length ? people : L().requesters), items: [item], reward };
 }
 
+export const boardSlots = () => L().board.slots + perk('boardSlots');
+
 export function fillBoard() {
-  const B = L().board, board = inv.lodge.board;
-  while (board.length < B.slots) board.push({ wait: 0 });
-  board.length = B.slots;
+  const board = inv.lodge.board, slots = boardSlots();
+  while (board.length < slots) board.push({ wait: 0 });
+  board.length = slots;
   for (let i = 0; i < board.length; i++) {
     if (!board[i].order && board[i].wait <= 0) {
       const avoid = board.filter((s) => s.order).map((s) => s.order.items[0].key).filter(Boolean);
@@ -216,8 +219,9 @@ export function wantedFor(info) {
   if (inv.lodge.board.some((s) => s.order && s.order.items.some((it) => fits(it, f)))) return 'Wanted on the request board';
   for (const k of Object.keys(L().rooms)) {
     const lv = nextLevel(k);
-    if (lv && lv.bundle.some((it) => fits(it, f))) return `Wanted for the ${roomDef(k).name}`;
+    if (lv && !blockedBy(k) && lv.bundle.some((it) => fits(it, f))) return `Wanted for the ${roomDef(k).name}`;
   }
+  if (aquariumOpen()) for (const [tk, d] of Object.entries(L().tanks)) if (d.keys.includes(f.key) && !tankStock(tk)[f.key]) return `Needed for the ${d.name}`;
   return null;
 }
 
@@ -256,7 +260,7 @@ function newGuestOrder(g) {
   const G = L().guests, r = G.roster[g.r];
   const avoid = inv.lodge.guests.filter((o) => o !== g && o.order).map((o) => o.order.items[0].key).filter(Boolean);
   const o = makeOrder(avoid, [], { likes: r.likes, big: r.big, count: r.count, rewardMult: G.rewardMult, minFrac: G.minFrac, who: r.name });
-  if (o) o.tip = Math.round(rand(G.tip[0], G.tip[1]));
+  if (o) o.tip = Math.round(rand(G.tip[0], G.tip[1]) * (1 + perk('tip')));
   return o;
 }
 
@@ -306,4 +310,42 @@ export function fillGuest(i) {
   else g.order = newGuestOrder(g);
   inv.save();
   return pay;
+}
+
+// ---------- aquarium + trophy wall ----------
+export const aquariumOpen = () => (inv.lodge?.rooms?.aquarium?.level || 0) > 0;
+export const tankDefs = () => L().tanks;
+export const tankStock = (tk) => (inv.lodge.tanks[tk] = inv.lodge.tanks[tk] || {});
+export const tankFull = (tk) => L().tanks[tk].keys.every((k) => tankStock(tk)[k]);
+
+// Perks from full tanks (only while the aquarium is open)
+export function perk(type) {
+  if (!inv.lodge?.tanks || !aquariumOpen()) return 0;
+  let n = 0;
+  for (const [tk, d] of Object.entries(L().tanks)) if (d.perk.type === type && tankFull(tk)) n += d.perk.amount;
+  return n;
+}
+
+// the heaviest fish of this species in the cooler (index) or -1
+export function bestInCooler(key) {
+  let bi = -1;
+  inv.cooler.forEach((f, i) => { if (f.key === key && (bi < 0 || f.weight > inv.cooler[bi].weight)) bi = i; });
+  return bi;
+}
+
+export function stockTank(tk, key) {
+  const i = bestInCooler(key);
+  if (i < 0 || tankStock(tk)[key]) return false;
+  const f = inv.cooler.splice(i, 1)[0];
+  const wasFull = tankFull(tk);
+  tankStock(tk)[key] = f.weight;
+  inv.save();
+  return { weight: f.weight, completed: !wasFull && tankFull(tk) };
+}
+
+// species currently swimming in the aquarium (for the art)
+export function aquariumFish() {
+  const out = [];
+  for (const tk of Object.keys(L().tanks)) for (const k of Object.keys(tankStock(tk))) out.push(k);
+  return out;
 }

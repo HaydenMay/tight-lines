@@ -319,7 +319,7 @@ function requestBoard(ctx, x, y, notes) {
   }
 }
 
-function aquarium(ctx, x, y, w, h, on, t) {
+function aquarium(ctx, x, y, w, h, on, t, fishCols = null) {
   if (!on) {   // bare frame waiting to be glassed in
     ctx.strokeStyle = '#7d6b5a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     for (let i = 0; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(x + (w / 3) * i, y + h); ctx.lineTo(x + (w / 3) * i + (i === 2 ? 8 : 0), y + 20 + (i === 2 ? 14 : 0)); ctx.stroke(); }
@@ -332,10 +332,11 @@ function aquarium(ctx, x, y, w, h, on, t) {
   const wy = y + h * 0.3 + Math.sin(t * 1.2) * 2;
   const g = ctx.createLinearGradient(0, wy, 0, y + h); g.addColorStop(0, P().water); g.addColorStop(1, shade(P().water, -0.3));
   ctx.fillStyle = g; ctx.fillRect(x, wy, w, h);
-  for (let i = 0; i < 4; i++) {   // fish
-    const k = (t * (0.05 + i * 0.015) + rnd(i)) % 1, dir = i % 2 ? 1 : -1;
+  const cols = fishCols && fishCols.length ? fishCols.slice(0, 10) : [P().flowers[1], P().flowers[0], P().flowers[2], P().flowers[3]];
+  for (let i = 0; i < cols.length; i++) {   // fish (your stocked species when known)
+    const k = (t * (0.05 + (i % 4) * 0.015) + rnd(i)) % 1, dir = i % 2 ? 1 : -1;
     const fx = dir > 0 ? x + k * (w + 40) - 20 : x + w + 20 - k * (w + 40), fy = wy + 16 + rnd(i + 4) * (h * 0.55);
-    ctx.fillStyle = P().flowers[(i + 1) % P().flowers.length];
+    ctx.fillStyle = cols[i];
     ell(ctx, fx, fy, 9, 5); ctx.fill();
     ctx.beginPath(); ctx.moveTo(fx - dir * 8, fy); ctx.lineTo(fx - dir * 15, fy - 5); ctx.lineTo(fx - dir * 15, fy + 5); ctx.closePath(); ctx.fill();
   }
@@ -404,7 +405,7 @@ export function drawLodgeArt(ctx, ox, oy, st = {}, t = 0) {
 
   // back layer: cabins (café stage) and aquarium
   if (st.cafe) { cabin(ctx, -20, 120, pal.roofAlt, pal.logs, t); cabin(ctx, 486, 112, pal.boatRoof, pal.logsAlt, t); }
-  aquarium(ctx, 46, -36, 120, 104, !!st.aquarium, t);
+  aquarium(ctx, 46, -36, 120, 104, !!st.aquarium, t, st.fish);
 
   // tackle wing (left)
   const tk = st.tackle;

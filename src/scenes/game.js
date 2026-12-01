@@ -15,8 +15,8 @@ import { rollCatch, fishValue } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
 import { drawLodgeArt, villager } from '../fishing/lodgeArt.js';
-import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, blockedBy, ownsBoat, hasGear, buyGear, cabinCount, tickGuests, guestInfo, canFillGuest, fillGuest, itemLabel, matchBundle } from '../fishing/lodge.js';
-import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
+import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, blockedBy, ownsBoat, hasGear, buyGear, cabinCount, tickGuests, guestInfo, canFillGuest, fillGuest, aquariumOpen, tankDefs, tankStock, tankFull, bestInCooler, stockTank, aquariumFish, itemLabel, matchBundle } from '../fishing/lodge.js';
+import { Tournament, career, counts, scoreOf, fmtScore, ruleText, sponsorText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
   drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival, drawFishSide, drawBoat,
@@ -55,6 +55,8 @@ function lodgeStations() {
     { key: 'cooler', label: `YOUR COOLER ${inv.cooler.length}/${coolerCap()}`, tab: 'cooler', x: o.x + 186, y: o.y + 290 },
     { key: 'boathouse', label: ownsBoat() ? 'BOAT GEAR' : 'BOATHOUSE', tab: ownsBoat() ? 'shop' : 'rooms', x: o.x + 385, y: o.y + 266,
       note: ownsBoat() ? null : 'Restore the Boathouse from the front door' },
+    { key: 'aquarium', label: aquariumOpen() ? 'AQUARIUM & TROPHIES' : 'AQUARIUM', tab: 'rooms', x: o.x - 8, y: o.y + 196,
+      note: aquariumOpen() ? null : 'Restore the Aquarium from the front door' },
     ...inv.lodge.guests.map((gst, i) => ({ key: 'guest', gi: i, label: `TALK: ${guestInfo(gst).name.toUpperCase()}`, x: o.x + GUEST_SPOTS[i % GUEST_SPOTS.length][0], y: o.y + GUEST_SPOTS[i % GUEST_SPOTS.length][1] + 8 })),
   ];
 }
@@ -65,7 +67,7 @@ function nearestStation() {
   return best;
 }
 const nearShop = () => (SHOP.lodge ? !!nearestStation() : Math.hypot(player.x - SHOP.door.x, player.y - SHOP.door.y) < T().player.shopRange);
-const lodgeLook = () => ({ people: false, tackle: roomStyle('tackle'), boathouse: roomState('boathouse').level > 0, aquarium: roomState('aquarium').level > 0, cafe: roomState('cafe').level > 0, notes: inv.lodge.board.filter((s) => s.order).length });
+const lodgeLook = () => ({ people: false, tackle: roomStyle('tackle'), boathouse: roomState('boathouse').level > 0, aquarium: roomState('aquarium').level > 0, cafe: roomState('cafe').level > 0, fish: aquariumFish().map((k) => CONFIG.species[k]?.color).filter(Boolean), notes: inv.lodge.board.filter((s) => s.order).length });
 
 // locals with open requests hang around the yard
 function drawLocals(ctx) {
@@ -153,6 +155,7 @@ export const gameScene = {
     else if (state === 'style') updateStyle();
     else if (state === 'letter') updateLetter();
     else if (state === 'guest') updateGuest();
+    else if (state === 'aquarium') updateAquarium();
     else if (state === 'journal') updateJournal();
     else if (state === 'paper') updatePaper();
     else if (state === 'map') updateMap();
@@ -286,7 +289,7 @@ export const gameScene = {
     // ---------- HUD ----------
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
     text(ctx, `${inv.rodDef().name} · ${VENUE.name}${player.boat ? ' · in boat' : ''}`, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4, maxWidth: tourney ? w / 2 - 110 : w - 220 });
-    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter', 'guest'].includes(state);
+    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter', 'guest', 'aquarium'].includes(state);
     const goal = !tourney && state === 'explore' ? goalText() : null;
     if (player.boat && hasGear('finder') && (state === 'explore' || state === 'waiting')) drawFinder(ctx);
     if (goal) text(ctx, goal, 28, 124, { size: 19, weight: 800, align: 'left', color: CONFIG.colors.accent2, stroke: 4, maxWidth: w - T().player.minimapWidth - 60 });
@@ -335,6 +338,7 @@ export const gameScene = {
     if (state === 'style') drawStyle(ctx);
     if (state === 'letter') drawLetter(ctx);
     if (state === 'guest') drawGuest(ctx);
+    if (state === 'aquarium') drawAquarium(ctx);
     if (state === 'journal') drawJournal(ctx);
     if (state === 'paper') drawPaper(ctx);
     if (state === 'map') drawMap(ctx);
@@ -422,6 +426,7 @@ function updateExplore(dt) {
       if (SHOP.lodge) {
         const st = nearestStation();
         if (st.key === 'guest') { guestIdx = st.gi; state = 'guest'; audio.play('click'); }
+        else if (st.key === 'aquarium' && aquariumOpen()) { state = 'aquarium'; audio.play('click'); }
         else { if (st.note) fx.screenText(st.note, CONFIG.colors.accent2, 28); openLodge(st.tab); }
       }
       else openShop();
@@ -1067,6 +1072,83 @@ function drawGuest(ctx) {
   drawButton(ctx, b.close);
 }
 
+// ---------------- aquarium + trophy wall ----------------
+function aquariumRows() {
+  const { width: w } = screen;
+  const rows = [];
+  let y = 236;
+  for (const [tk, d] of Object.entries(tankDefs())) {
+    rows.push({ kind: 'tank', tk, d, y });
+    y += 58;
+    for (const k of d.keys) {
+      const have = tankStock(tk)[k], bi = bestInCooler(k);
+      rows.push({ kind: 'slot', tk, k, y, have, bi, btn: !have && bi >= 0 ? button(w - 70 - 150, y + 3, 150, 36, 'STOCK', { fontSize: 18, stroke: CONFIG.colors.good }) : null });
+      y += 40;
+    }
+    y += 14;
+  }
+  rows.push({ kind: 'wall', y });
+  return rows;
+}
+
+function updateAquarium() {
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  if (hit(ui.close, tap)) { state = 'explore'; audio.play('click'); return; }
+  for (const r of aquariumRows()) {
+    if (!r.btn || !hit(r.btn, tap)) continue;
+    const res = stockTank(r.tk, r.k);
+    if (!res) return;
+    fx.screenText(`${CONFIG.species[r.k].name} stocked!`, CONFIG.colors.good, 32);
+    audio.play('splash', { volume: 0.5 }); audio.play('pickup');
+    if (res.completed) {
+      const d = tankDefs()[r.tk];
+      fillBoard();
+      fx.screenText(`${d.name} complete! ${d.perk.text}`, CONFIG.colors.accent, 30);
+      audio.play('fanfare'); juice.flash(CONFIG.colors.good, 0.25);
+    }
+    return;
+  }
+}
+
+function drawAquarium(ctx) {
+  const { width: w } = screen;
+  const muted = CONFIG.colors.textMuted, good = CONFIG.colors.good;
+  drawPanel(ctx, 'AQUARIUM');
+  text(ctx, 'Stock one live fish of each kind. A full tank gives a perk.', 60, 210, { size: 18, weight: 700, align: 'left', color: muted, maxWidth: w - 280 });
+  for (const r of aquariumRows()) {
+    if (r.kind === 'tank') {
+      const full = tankFull(r.tk);
+      ctx.fillStyle = full ? 'rgba(95,211,196,.18)' : 'rgba(255,255,255,.06)'; roundRect(ctx, 50, r.y, w - 100, 50, 12); ctx.fill();
+      text(ctx, `${full ? '✓ ' : ''}${r.d.name}`, 70, r.y + 25, { size: 24, weight: 900, align: 'left', color: full ? '#5fd3c4' : CONFIG.colors.text });
+      text(ctx, r.d.perk.text, w - 70, r.y + 25, { size: 17, weight: 800, align: 'right', color: full ? good : CONFIG.colors.accent2, maxWidth: 300 });
+    } else if (r.kind === 'slot') {
+      const d = CONFIG.species[r.k];
+      ctx.fillStyle = r.have ? d.color : 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(84, r.y + 21, 8, 0, Math.PI * 2); ctx.fill();
+      text(ctx, known(r.k) || r.have ? d.name : '???', 104, r.y + 21, { size: 20, weight: 800, align: 'left', color: r.have ? CONFIG.colors.text : muted });
+      if (r.have) text(ctx, `swimming · ${r.have.toFixed(2)} lb`, w - 70, r.y + 21, { size: 17, weight: 700, align: 'right', color: '#5fd3c4' });
+      else if (r.btn) drawButton(ctx, r.btn);
+      else text(ctx, 'keep one in your cooler', w - 70, r.y + 21, { size: 16, weight: 700, align: 'right', color: muted });
+    } else if (r.kind === 'wall') {
+      text(ctx, 'TROPHY WALL', w / 2, r.y + 22, { size: 24, weight: 900, color: CONFIG.rarityColors.legendary });
+      const L = CONFIG.lodge.trophyLegends, fw = (w - 120 - 20 * (L.length - 1)) / L.length;
+      L.forEach((k, i) => {
+        const fx = 60 + i * (fw + 20), fy = r.y + 46, d = CONFIG.species[k], wt = inv.trophies[k];
+        ctx.fillStyle = '#6b4626'; roundRect(ctx, fx, fy, fw, 118, 12); ctx.fill();
+        ctx.fillStyle = '#2b3d2f'; roundRect(ctx, fx + 8, fy + 8, fw - 16, 102, 8); ctx.fill();
+        if (wt) {
+          drawFishSide(ctx, fx + fw / 2, fy + 50, fw * 0.62, d.color, false, k);
+          text(ctx, `${d.name} · ${wt.toFixed(1)} lb`, fx + fw / 2, fy + 96, { size: 15, weight: 900, color: CONFIG.rarityColors.legendary, maxWidth: fw - 24 });
+        } else {
+          text(ctx, 'Empty frame', fx + fw / 2, fy + 44, { size: 18, weight: 800, color: muted });
+          text(ctx, 'Win a Legend Hunt and mount it', fx + fw / 2, fy + 72, { size: 14, weight: 700, color: muted, maxWidth: fw - 24 });
+        }
+      });
+    }
+  }
+}
+
 // ---------------- fish finder (boat gear) ----------------
 const ZONE_NAMES = { shallows: 'Shallows', weeds: 'Weed beds', deep: 'Deep water', pilings: 'Dock pilings' };
 function drawFinder(ctx) {
@@ -1236,6 +1318,7 @@ function updateTournament(dt) {
       fx.screenText('GO!', CONFIG.colors.good, 90);
       tourney.headline(tourney.isLegend ? `The hunt is on! Watch for ${CONFIG.species[tourney.ed.legend].name} out deep.` : `${tourney.ev.name} is underway! ${ruleText(tourney.ed).name}.`);
       horn(false); haptic(120);
+      if (tourney.ed.sponsor) setTimeout(() => tourney && tourney.headline(`Sponsor ${tourney.ed.sponsor.name}: ${sponsorText(tourney.ed.sponsor)}`), 3500);
     } else if (ev === 'lead') {
       const top = tourney.board()[0];
       tourney.headline(top.you ? 'You take the lead!' : `${top.name} takes the lead!`);
@@ -1386,6 +1469,7 @@ function drawPaper(ctx) {
       ? `Entry $${r.ev.fee} · Bounty $${r.ev.bounty} · ${r.l.rivals} hunters · ${Math.round(r.ev.duration / 60)} min`
       : `Entry $${r.ev.fee} · Prize pool $${career.pool(r.key)} · ${r.l.rivals} rivals · ${Math.round(r.ev.duration / 60)} min`, 64, r.y + 96, { size: 18, weight: 700, align: 'left', color: ink, alpha: dim });
     if (r.why) text(ctx, r.why, 64, r.btn.y + r.btn.h / 2, { size: 15, weight: 700, align: 'left', color: '#7a3b1e', alpha: 0.9 });
+    else if (r.l.sponsor) text(ctx, `★ ${r.l.sponsor.name}: ${sponsorText(r.l.sponsor)}`, 64, r.y + 126, { size: 16, weight: 800, align: 'left', color: '#2f6b3a', maxWidth: r.btn.x - 80 });
     drawButton(ctx, r.btn);
     ctx.fillStyle = ink; ctx.globalAlpha = 0.25; ctx.fillRect(56, r.y + r.rowH - 14, w - 112, 2); ctx.globalAlpha = 1;
   }
@@ -1448,6 +1532,10 @@ function drawResults(ctx) {
     : career.inviteEarned() ? 'County Lake invite earned! Buy the license on the MAP'
     : `Top-3 finishes: ${career.stats.podiums}/${need} toward the County Lake invite`;
   text(ctx, inviteLine, w / 2, y + 44, { size: 20, weight: 700, color: CONFIG.colors.textMuted });
+  if (results.sponsor) {
+    const sp = results.sponsor;
+    text(ctx, `${sp.met ? '✓' : '✗'} ${sp.name}: ${sponsorText(sp)}${sp.met ? '' : ' (missed)'}`, w / 2, y + 84, { size: 20, weight: 800, color: sp.met ? CONFIG.colors.good : CONFIG.colors.textMuted, maxWidth: w - 100 });
+  }
   drawButton(ctx, ui.resultsOk);
 }
 
