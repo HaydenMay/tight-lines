@@ -134,11 +134,12 @@ export function loadVenue(key) {
   // the hut (Bait & Tackle at home; Bait & Boats at County) beside the main dock
   {
     const d = DOCKS[0];
-    const w = 170, h = 130;
-    const x = d.x - w - 120;
+    const hut = v.hut || { w: 170, h: 130, gap: 120 };
+    const w = hut.w, h = hut.h;
+    const x = d.x - w - hut.gap;
     let y = d.y + d.h + 40;
     for (let i = 0; i < 40 && (inWater(x, y) || inWater(x + w, y) || inWater(x, y + h) || inWater(x + w, y + h)); i++) y += 20;
-    SHOP = { x, y, w, h, door: { x: x + w / 2, y: y + h + 10 }, label: v.hutLabel || 'BAIT & TACKLE' };
+    SHOP = { x, y, w, h, door: { x: x + w / 2, y: y + h + 10 }, label: v.hutLabel || 'BAIT & TACKLE', lodge: !!v.lodge };
   }
   { const d = DOCKS[0]; START = { x: d.x + d.w / 2, y: d.y + d.h - 40 }; }
 

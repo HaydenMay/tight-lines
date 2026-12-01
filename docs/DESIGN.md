@@ -161,8 +161,8 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - **Look:** standing 3/4 anglers (legs, torso, hat, rod hand; seated in the boat), trees with trunks that sort in front of/behind you, a hut with a front wall/windows/door, dock posts, lapping shoreline foam and water twinkles. Every fish species has its own shape and markings (`CONFIG.fishLooks`).
 - **Sound:** an ambient water bed with slow swells and the odd bird, plus new cast/plop/nibble/bite/hook/reel/snap/catch/fanfare/coin sounds. All presets live in `CONFIG.sounds` / `CONFIG.audio.ambient` and are live-tunable.
 
-### Milestone 3: The Lodge  ← NEXT
-- **3a: The loop.** Grandpa's letter intro, lodge building replaces the hut, cooler + KEEP button, Tackle Shop restore (bundle + style pick), request board. Shop stock gated until restored.
+### Milestone 3: The Lodge  ← IN PROGRESS (3b next)
+- **3a: The loop.**  ✅ built Dec 1, 2026. Grandpa's letter intro, lodge building (main hall + Tackle Shop wing + Boathouse wing + request board post) replaces the hut, cooler + KEEP button (6 slots; Big/Huge Cooler upgrades), Tackle Shop restore (bundle + style pick, 2 levels), request board (3 slots, refills 2 min after a fill), goal line under the money, "Wanted for..." hint on catch cards. Shop stock gated by Tackle Shop level (also at County).
 - **3b: Boathouse + guests.** Owned boat + upgrades; Café/Cabins restore; guests with requests.
 - **3c: Collection + sponsors.** Aquarium + trophy wall, tournament sponsors, Grandpa's notes in each room.
 

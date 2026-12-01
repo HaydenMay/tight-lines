@@ -41,6 +41,10 @@ export const CONFIG = {
     trunk: '#6b4626',
     foam: '#eaf8ff',
     shopTrim: '#f5e6c4',
+    lodgeWall: '#9c7a55',
+    lodgeRoof: '#5a4636',
+    boards: '#7a5a3a',
+    windowGlow: '#ffe7a3',
     shopWindow: '#9fd8ef',
     playerHat: '#f0c860',
     reeds: '#4f8a3c',
@@ -279,26 +283,70 @@ export const CONFIG = {
     home: { name: 'Home Pond', blurb: 'Your home base. Tackle shop, derbies, Old Whiskers.', world: { w: 1700, h: 2700 }, center: { x: 850, y: 1300 }, maxDepthDist: 380,
       circles: [{ x: 850, y: 1300, r: 520 }, { x: 600, y: 860, r: 330 }, { x: 1120, y: 900, r: 260 }, { x: 1100, y: 1700, r: 360 }, { x: 620, y: 1760, r: 270 }, { x: 380, y: 1330, r: 200 }],
       docks: [{ dir: 'south', along: 0, length: 300 }, { dir: 'west', along: -420, length: 150 }, { dir: 'east', along: 380, length: 220 }],
-      tables: 'spotTables', hutLabel: 'BAIT & TACKLE', license: 0, boatRental: 0, trees: 70, reeds: 90, lilies: 22, seed: 1234, locked: 0 },
+      tables: 'spotTables', hutLabel: "GRANDPA'S LODGE", lodge: 1, hut: { w: 340, h: 200, gap: 70 }, license: 0, boatRental: 0, trees: 70, reeds: 90, lilies: 22, seed: 1234, locked: 0 },
     county: { name: 'County Lake', blurb: 'Big water. Rent a row boat to reach the deep middle. Home of The Duchess.', world: { w: 2600, h: 3500 }, center: { x: 1300, y: 1700 }, maxDepthDist: 520,
       circles: [{ x: 1300, y: 1700, r: 780 }, { x: 900, y: 1050, r: 450 }, { x: 1750, y: 1100, r: 420 }, { x: 1700, y: 2350, r: 500 }, { x: 850, y: 2300, r: 420 }, { x: 520, y: 1700, r: 300 }, { x: 2080, y: 1700, r: 320 }],
       docks: [{ dir: 'south', along: -150, length: 260 }, { dir: 'west', along: -500, length: 180 }, { dir: 'north', along: 250, length: 200 }, { dir: 'east', along: 400, length: 160 }],
-      tables: 'countyTables', hutLabel: 'BAIT & BOATS', license: 400, boatRental: 40, spotMult: 2, trees: 120, reeds: 150, lilies: 40, seed: 777, locked: 0 },
+      tables: 'countyTables', hutLabel: 'BAIT & BOATS', hut: { w: 170, h: 130, gap: 120 }, license: 400, boatRental: 40, spotMult: 2, trees: 120, reeds: 150, lilies: 40, seed: 777, locked: 0 },
     river: { name: 'Cedar River', blurb: 'Current, rapids and jumpers. Coming soon.', locked: 1 },
+  },
+
+  // ---- Grandpa's Lodge: the spine. Rooms cost cash + a fish bundle and unlock gameplay. ----
+  // bundle items: { key: speciesKey | group: groupKey, n: count, min: min weight lb }
+  lodge: {
+    letter: [
+      'Kiddo,',
+      "If you're reading this, the lodge is yours now. I know she's not much to look at anymore. The shop's been shut for years, the boathouse leaks, and the cabins are full of raccoons.",
+      "Fix her up, one catch at a time. Folks around the pond will tell you what they need. Keep the good ones in the cooler.",
+      "And if you ever meet Old Whiskers, tell him I said hello.",
+      'Tight lines,',
+      'Grandpa',
+    ],
+    coolerSlots: 6,                       // starting cooler size
+    coolers: [                            // cooler upgrades (sold in the Tackle Shop)
+      { name: 'Big Cooler', slots: 10, price: 200, shopLevel: 1 },
+      { name: 'Huge Cooler', slots: 16, price: 700, shopLevel: 2 },
+    ],
+    board: { slots: 3, refresh: 120, rewardMult: 2, rewardBonus: 15, minChance: 0.4, minFrac: 0.3, maxCount: 3 },
+    requesters: ['Marge from the diner', 'Coach Ray', 'The Hendersons', 'Mrs. Pell', 'Tiny', 'Pastor Jim', 'Old Gus', 'The Scouts'],
+    groups: {
+      panfish: { name: 'panfish', keys: ['bluegill', 'perch', 'crappie', 'whiteBass'] },
+      predator: { name: 'predator fish', keys: ['bass', 'pike', 'walleye', 'smallmouth', 'muskie', 'trout'] },
+      bottom: { name: 'bottom feeders', keys: ['catfish', 'carp', 'sturgeon'] },
+    },
+    rooms: {
+      tackle: {
+        name: 'Tackle Shop',
+        levels: [
+          { cost: 120, bundle: [{ key: 'bluegill', n: 2 }, { key: 'perch', n: 1 }, { key: 'bass', n: 1, min: 1.5 }],
+            unlocks: 'Crawfish, Stink Bait, Spinner, Graphite Rod, Big Cooler' },
+          { cost: 1000, bundle: [{ key: 'walleye', n: 1 }, { key: 'pike', n: 1, min: 5 }, { group: 'bottom', n: 2, min: 6 }],
+            unlocks: 'Pro Rod, Huge Cooler' },
+        ],
+        styles: [
+          { name: 'Classic Pine', wall: '#c99a62', trim: '#f5e6c4', roof: '#8c3b2e' },
+          { name: 'Lake Blue', wall: '#7fa7c4', trim: '#f2f5f7', roof: '#34506b' },
+          { name: 'Forest Green', wall: '#7b9a63', trim: '#efe7cf', roof: '#4b3a2a' },
+        ],
+      },
+      boathouse: { name: 'Boathouse', soon: 1, blurb: 'Your own boat at every lake, plus a motor, fish finder and livewell.' },
+      aquarium: { name: 'Aquarium & Trophy Wall', soon: 1, blurb: 'Stock tanks with live catches. Hang your legends on the wall.' },
+      cafe: { name: 'Café & Cabins', soon: 1, blurb: 'Guests come to stay, and they all want fish.' },
+    },
   },
 
   // ---- Bait: shifts the odds, never guarantees ----
   // favors: multipliers on a species' odds (missing = 1). lure: 1 = permanent, twitch bonus.
   baits: {
-    worms: { name: 'Worms', price: 0, pack: 0, infinite: 1, lure: 0, waitMult: 1,
+    worms: { shopLevel: 0, name: 'Worms', price: 0, pack: 0, infinite: 1, lure: 0, waitMult: 1,
       favors: { bluegill: 1.5, perch: 1.5, crappie: 1.2, catfish: 1.2, carp: 1.2, bass: 0.7, pike: 0.3, trout: 0.8, walleye: 0.8, whiskers: 0.2, whiteBass: 1.3, smallmouth: 0.7, muskie: 0.2, sturgeon: 1 } },
-    minnows: { name: 'Minnows', price: 20, pack: 5, infinite: 0, lure: 0, waitMult: 1,
+    minnows: { shopLevel: 0, name: 'Minnows', price: 20, pack: 5, infinite: 0, lure: 0, waitMult: 1,
       favors: { crappie: 2, bass: 1.8, walleye: 2, pike: 1.8, trout: 1.5, bluegill: 0.5, perch: 0.7, carp: 0.3, whiskers: 0.6, whiteBass: 1.8, smallmouth: 1.8, muskie: 1.5, sturgeon: 0.5 } },
-    crawfish: { name: 'Crawfish', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 1,
+    crawfish: { shopLevel: 1, name: 'Crawfish', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 1,
       favors: { bass: 2.2, catfish: 1.8, walleye: 1.5, carp: 1.2, bluegill: 0.3, perch: 0.5, crappie: 0.5, whiskers: 1, smallmouth: 2.5, sturgeon: 1.2 } },
-    stinkbait: { name: 'Stink Bait', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 0.8,
+    stinkbait: { shopLevel: 1, name: 'Stink Bait', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 0.8,
       favors: { catfish: 3, carp: 2.5, whiskers: 2, bluegill: 0.3, perch: 0.3, crappie: 0.3, bass: 0.3, pike: 0.1, trout: 0.2, walleye: 0.4, sturgeon: 2.5, muskie: 0.1, whiteBass: 0.3, smallmouth: 0.3 } },
-    spinner: { name: 'Spinner Lure', price: 150, pack: 0, infinite: 0, lure: 1, waitMult: 1.1,
+    spinner: { shopLevel: 1, name: 'Spinner Lure', price: 150, pack: 0, infinite: 0, lure: 1, waitMult: 1.1,
       favors: { bass: 2, pike: 2.5, trout: 2.2, walleye: 1.4, crappie: 1, bluegill: 0.4, perch: 0.6, catfish: 0.2, carp: 0.1, whiskers: 0.1, muskie: 2.5, whiteBass: 1.8, smallmouth: 1.8, sturgeon: 0.1 } },
     liveBluegill: { name: 'Live Bluegill', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
       favors: { bass: 2.5, pike: 2.5, catfish: 2, walleye: 1.5, whiskers: 4, bluegill: 0.1, perch: 0.2, crappie: 0.3, carp: 0.3, trout: 0.5 , muskie: 3, smallmouth: 2, sturgeon: 0.5} },
@@ -373,8 +421,8 @@ export const CONFIG = {
   // ---- Rods: better odds and an easier fight, never a guarantee ----
   rods: {
     oldRod: { name: 'Old Rod', price: 0, zoneBonus: 0, lossMult: 1, rareMult: 1, bigBonus: 0 },
-    graphite: { name: 'Graphite Rod', price: 600, zoneBonus: 0.05, lossMult: 0.85, rareMult: 1.4, bigBonus: 0.3 },
-    pro: { name: 'Pro Rod', price: 2500, zoneBonus: 0.1, lossMult: 0.7, rareMult: 2, bigBonus: 0.7 },
+    graphite: { shopLevel: 1, name: 'Graphite Rod', price: 600, zoneBonus: 0.05, lossMult: 0.85, rareMult: 1.4, bigBonus: 0.3 },
+    pro: { shopLevel: 2, name: 'Pro Rod', price: 2500, zoneBonus: 0.1, lossMult: 0.7, rareMult: 2, bigBonus: 0.7 },
   },
 
   debug: false,

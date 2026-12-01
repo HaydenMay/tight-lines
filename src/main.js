@@ -52,7 +52,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) setPa
 let last = performance.now();
 let fps = 60;
 
-function frame(now) {
+function frameInner(now) {
   const rawDt = Math.min(0.05, (now - last) / 1000);
   last = now;
   fps += (1 / Math.max(rawDt, 0.001) - fps) * 0.05;
@@ -102,6 +102,16 @@ function frame(now) {
   drawRotateHint(ctx);
 
   input.endFrame();
+}
+
+// One bad frame shouldn't freeze the whole game: log it and keep going.
+let lastErr = '';
+function frame(now) {
+  try { frameInner(now); } catch (e) {
+    const msg = String(e?.stack || e);
+    if (msg !== lastErr) { console.error(e); lastErr = msg; }
+    try { screen.ctx.restore(); input.endFrame(); } catch { /* best effort */ }
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

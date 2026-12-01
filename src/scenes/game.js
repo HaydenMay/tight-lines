@@ -14,16 +14,18 @@ import { Spots } from '../fishing/spots.js';
 import { rollCatch, fishValue } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
+import { ensureLodge, fillBoard, tickBoard, coolerCap, coolerFull, keepFish, sellFromCooler, roomDef, roomState, nextLevel, canRestore, restore, setStyle, shopLevel, canFill, fillOrder, roomStyle, wantedFor, goalText, itemLabel, matchBundle } from '../fishing/lodge.js';
 import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
-  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival, drawFishSide, drawBoat,
+  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawLodgeBuilding, drawRival, drawFishSide, drawBoat,
 } from '../fishing/draw.js';
 
 const T = () => CONFIG.tuning;
 const B = () => CONFIG.tuning.bite;
 const haptic = (ms) => { if (T().haptics >= 0.5) try { navigator.vibrate?.(ms); } catch { /* iOS */ } };
 
+let lodgeTab = 'rooms', styleRoom = null, lodgeRows = null, pendingToast = null;
 let state, t, spots, ripples, lure, cast, press, fight, reveal, reelTick, player, cam, ui, shopRows, scroll, tourney, results, paperRows, boatRented, mapRows;
 
 // ---- coordinate helpers (world <-> screen) ----
@@ -63,6 +65,7 @@ export const gameScene = {
   enter() {
     t = 0;
     inv.load();
+    ensureLodge(); fillBoard();
     career.load();
     tourney = null; results = null;
     loadVenue('home');
@@ -73,7 +76,7 @@ export const gameScene = {
     cam = { x: player.x, y: player.y - 200 };
     lure = { x: 0, y: 0, inWater: false, dip: 0, lastTwitch: 0, phase: 'idle', spot: null, zone: 'shallows', catch: null, wait: 0 };
     cast = null; press = null; fight = null; reveal = null; reelTick = 0;
-    state = 'explore';
+    state = inv.lodge.seenLetter ? 'explore' : 'letter';
     layoutUI();
   },
 
@@ -92,12 +95,16 @@ export const gameScene = {
     else if (state === 'fight') updateFight(dt);
     else if (state === 'reveal') updateReveal(dt);
     else if (state === 'shop') updateShop();
+    else if (state === 'lodge') updateLodge();
+    else if (state === 'style') updateStyle();
+    else if (state === 'letter') updateLetter();
     else if (state === 'journal') updateJournal();
     else if (state === 'paper') updatePaper();
     else if (state === 'map') updateMap();
     else if (state === 'results') updateResults();
 
     if (tourney) updateTournament(dt);
+    tickBoard(dt);
 
     // camera: follow you, lean toward the lure while fishing
     const { width: w, height: h } = screen;
@@ -158,7 +165,8 @@ export const gameScene = {
     ctx.globalAlpha = 1;
     drawReeds(ctx, t);
     drawDocks(ctx);
-    drawShop(ctx);
+    if (SHOP.lodge) drawLodgeBuilding(ctx, { tackle: roomStyle('tackle'), boathouse: roomStyle('boathouse'), notes: inv.lodge.board.filter((s) => s.order).length }, t);
+    else drawShop(ctx);
 
     const bend = state === 'fight' ? 0.6 + Math.sin(t * 25) * 0.15 : 0;
     drawTrees(ctx, view, player, 'back');
@@ -211,8 +219,10 @@ export const gameScene = {
 
     // ---------- HUD ----------
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
-    text(ctx, `${inv.rodDef().name} · ${VENUE.name}${player.boat ? ' · in boat' : ''}`, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4 });
-    const overlay = ['shop', 'journal', 'paper', 'results', 'map'].includes(state);
+    text(ctx, `${inv.rodDef().name} · ${VENUE.name}${player.boat ? ' · in boat' : ''}`, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4, maxWidth: tourney ? w / 2 - 110 : w - 220 });
+    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter'].includes(state);
+    const goal = !tourney && state === 'explore' ? goalText() : null;
+    if (goal) text(ctx, goal, 28, 124, { size: 19, weight: 800, align: 'left', color: CONFIG.colors.accent2, stroke: 4, maxWidth: w - T().player.minimapWidth - 60 });
     const competing = tourney && !tourney.isLegend && (tourney.phase === 'live' || tourney.phase === 'overtime');
     if (!overlay && !['fight', 'reveal'].includes(state) && !competing) {
       const mw = T().player.minimapWidth;
@@ -239,7 +249,7 @@ export const gameScene = {
       if (canBoard()) drawButton(ctx, ui.board);
       if (canDock()) drawButton(ctx, ui.dock);
       drawButton(ctx, ui.journal);
-      if (!player.boat && nearShop()) drawButton(ctx, ui.shop);
+      if (!player.boat && nearShop()) drawButton(ctx, SHOP.lodge ? ui.lodge : ui.shop);
     }
     if (state === 'waiting') {
       drawButton(ctx, ui.reel);
@@ -251,9 +261,12 @@ export const gameScene = {
     }
     if (state === 'reveal' && reveal) {
       drawCatchCard(ctx, reveal.info, w, h, reveal.appear.v);
-      if (reveal.appear.v > 0.97) { drawButton(ctx, ui.sell); if (reveal.info.baitKey || reveal.info.rarity === 'legendary') drawButton(ctx, ui.useBait); }
+      if (reveal.appear.v > 0.97) { drawButton(ctx, ui.sell); if (ui.keep) drawButton(ctx, ui.keep); if (ui.useBait) drawButton(ctx, ui.useBait); }
     }
     if (state === 'shop') drawShopUI(ctx);
+    if (state === 'lodge') drawLodge(ctx);
+    if (state === 'style') drawStyle(ctx);
+    if (state === 'letter') drawLetter(ctx);
     if (state === 'journal') drawJournal(ctx);
     if (state === 'paper') drawPaper(ctx);
     if (state === 'map') drawMap(ctx);
@@ -273,19 +286,27 @@ function layoutUI() {
     dock: button(w / 2 - 150, h - 300, 300, 80, 'DOCK BOAT', { stroke: CONFIG.colors.accent2 }),
     resultsOk: button(w / 2 - 150, h - 220, 300, 84, 'CONTINUE', { stroke: CONFIG.colors.good }),
     shop: button(w / 2 - 150, h - 300, 300, 80, 'ENTER SHOP', { fill: CONFIG.colors.shopRoof, stroke: CONFIG.colors.accent }),
+    lodge: button(w / 2 - 150, h - 300, 300, 80, 'ENTER LODGE', { fill: CONFIG.colors.shopRoof, stroke: CONFIG.colors.accent }),
     reel: button(w / 2 - 120, h - 200, 240, 80, 'REEL IN'),
     close: button(w - 60 - 120, 150, 120, 64, 'CLOSE', { fontSize: 24 }),
     copySave: button(60, h - 180, (w - 140) / 2, 72, 'COPY SAVE', { fontSize: 24 }),
     loadSave: button(80 + (w - 140) / 2, h - 180, (w - 140) / 2, 72, 'LOAD SAVE', { fontSize: 24 }),
   };
-  const cy = h / 2 - 400;
-  if (reveal?.info.baitKey || reveal?.info.rarity === 'legendary') {
-    ui.sell = button(w / 2 - 270, cy + 600, 260, 92, `SELL $${reveal.info.value}`, { fontSize: 32, stroke: CONFIG.colors.accent });
-    ui.useBait = reveal.info.baitKey
-      ? button(w / 2 + 10, cy + 600, 260, 92, 'USE AS BAIT', { fontSize: 30, stroke: CONFIG.colors.good })
-      : button(w / 2 + 10, cy + 600, 260, 92, 'MOUNT IT', { fontSize: 32, stroke: CONFIG.rarityColors.legendary });
+  const cy = h / 2 - 400, by = cy + 600;
+  const info = reveal?.info;
+  ui.keep = null; ui.useBait = null;
+  const sellBtn = (x, bw) => button(x, by, bw, 92, `SELL $${info?.value ?? 0}`, { fontSize: 30, stroke: CONFIG.colors.accent });
+  if (!info || info.junk) ui.sell = sellBtn(w / 2 - 160, 320);
+  else if (info.rarity === 'legendary') {
+    ui.sell = sellBtn(w / 2 - 270, 260);
+    ui.useBait = button(w / 2 + 10, by, 260, 92, 'MOUNT IT', { fontSize: 32, stroke: CONFIG.rarityColors.legendary });
   } else {
-    ui.sell = button(w / 2 - 160, cy + 600, 320, 92, `SELL $${reveal?.info.value ?? 0}`, { fontSize: 32, stroke: CONFIG.colors.accent });
+    const n = info.baitKey ? 3 : 2, gap = 14, bw = n === 3 ? 200 : 260, x0 = (w - (bw * n + gap * (n - 1))) / 2;
+    ui.sell = sellBtn(x0, bw);
+    const full = coolerFull();
+    ui.keep = button(x0 + bw + gap, by, bw, 92, full ? 'COOLER FULL' : `KEEP ${inv.cooler.length}/${coolerCap()}`,
+      { fontSize: n === 3 ? 24 : 28, stroke: CONFIG.colors.accent2, color: full ? CONFIG.colors.textMuted : CONFIG.colors.text });
+    if (info.baitKey) ui.useBait = button(x0 + (bw + gap) * 2, by, bw, 92, 'USE AS BAIT', { fontSize: 24, stroke: CONFIG.colors.good });
   }
 }
 
@@ -312,7 +333,7 @@ function updateExplore(dt) {
     if (hit(ui.map, input.tapped)) { input.consumeTap(); state = 'map'; audio.play('click'); return; }
     if (canBoard() && hit(ui.board, input.tapped)) { input.consumeTap(); boardBoat(); return; }
     if (canDock() && hit(ui.dock, input.tapped)) { input.consumeTap(); dockBoat(); return; }
-    if (!player.boat && nearShop() && hit(ui.shop, input.tapped)) { input.consumeTap(); openShop(); return; }
+    if (!player.boat && nearShop() && hit(ui.shop, input.tapped)) { input.consumeTap(); if (SHOP.lodge) openLodge(); else openShop(); return; }
   }
   if (input.tapped) press = { sx: input.tapped.x, sy: input.tapped.y, x: input.tapped.x, y: input.tapped.y, aiming: false };
   if (press && input.pointer.down) {
@@ -506,6 +527,7 @@ function landCatch() {
     appear: { v: 0 },
     wait: 0.6,
   };
+  reveal.info.wanted = wantedFor(reveal.info);
   juice.tween(reveal.appear, { v: 1 }, 0.45, ease.outBack);
   fx.burst(lure, { color: CONFIG.rarityColors[d.rarity] || CONFIG.colors.accent, count: d.rarity === 'legendary' ? 60 : 26, speed: 420, size: 6 });
   juice.shake(d.rarity === 'legendary' ? 16 : 8); juice.flash(CONFIG.rarityColors[d.rarity] || CONFIG.colors.good, 0.2);
@@ -524,6 +546,10 @@ function updateReveal(dt) {
     inv.save();
     fx.screenText(`+$${reveal.info.value}`, CONFIG.colors.accent, 44);
     audio.play('coin');
+  } else if (ui.keep && hit(ui.keep, input.tapped)) {
+    if (!keepFish(reveal.info)) { fx.screenText('Cooler is full: sell some at the lodge', CONFIG.colors.danger, 30); audio.play('miss'); input.consumeTap(); return; }
+    fx.screenText(`Kept! Cooler ${inv.cooler.length}/${coolerCap()}`, CONFIG.colors.accent2, 38);
+    audio.play('pickup');
   } else if (reveal.info.baitKey && hit(ui.useBait, input.tapped)) {
     inv.addBait(reveal.info.baitKey, 1);
     fx.screenText(`+1 ${CONFIG.baits[reveal.info.baitKey].name}`, CONFIG.colors.good, 40);
@@ -550,33 +576,42 @@ function favoredText(favors) {
   return 'Good for: ' + top.map(([k]) => (known(k) ? CONFIG.species[k].name : '???')).join(', ');
 }
 
-function buildShopRows() {
+const LOCK_TEXT = (lv) => (lv <= 1 ? 'Restore the Tackle Shop to stock this' : `Upgrade the Tackle Shop (level ${lv}) to stock this`);
+
+function buildShopRows(y0 = 250, rowH = 112) {
   const { width: w } = screen;
   const rows = [];
-  let y = 250;
+  let y = y0;
+  const bh = Math.min(72, rowH - 30);
   const add = (kind, key) => {
-    const def = kind === 'bait' ? CONFIG.baits[key] : CONFIG.rods[key];
+    const def = kind === 'bait' ? CONFIG.baits[key] : kind === 'rod' ? CONFIG.rods[key] : key;
+    const locked = (def.shopLevel || 0) > shopLevel() && !(kind === 'rod' && inv.rodsOwned.includes(key)) && !(kind === 'bait' && def.lure && inv.has(key));
     let label, enabled = true;
-    if (kind === 'bait') {
+    if (locked) { label = 'LOCKED'; enabled = false; }
+    else if (kind === 'bait') {
       if (def.lure && inv.has(key)) { label = 'OWNED'; enabled = false; }
       else label = `$${def.price}`;
-    } else if (inv.rod === key) { label = 'EQUIPPED'; enabled = false; }
+    } else if (kind === 'cooler') label = `$${def.price}`;
+    else if (inv.rod === key) { label = 'EQUIPPED'; enabled = false; }
     else if (inv.rodsOwned.includes(key)) label = 'EQUIP';
     else label = `$${def.price}`;
-    const desc = kind === 'bait'
-      ? (def.lure ? 'Never runs out · twitching works 2× · predators love it' : `Pack of ${def.pack} · ` + favoredText(def.favors))
+    const desc = locked ? LOCK_TEXT(def.shopLevel)
+      : kind === 'bait' ? (def.lure ? 'Never runs out · twitching works 2× · predators love it' : `Pack of ${def.pack} · ` + favoredText(def.favors))
+      : kind === 'cooler' ? `Keep up to ${def.slots} fish for requests and rooms (now ${coolerCap()})`
       : `Catch zone +${Math.round(def.zoneBonus * 100)}% · rare fish ×${def.rareMult} · bigger fish`;
-    rows.push({ kind, key, def, y, desc, btn: button(w - 70 - 170, y + 14, 170, 72, label, { fontSize: 26, color: enabled && (label.startsWith('$') ? inv.money >= def.price : true) ? CONFIG.colors.text : CONFIG.colors.textMuted }), enabled });
-    y += 112;
+    rows.push({ kind, key, def, y, desc, locked, btn: button(w - 70 - 170, y + (rowH - bh) / 2, 170, bh, label, { fontSize: 26, color: enabled && (label.startsWith('$') ? inv.money >= def.price : true) ? CONFIG.colors.text : CONFIG.colors.textMuted }), enabled });
+    y += rowH;
   };
   if (VENUE.boatRental) {
     rows.push({ kind: 'boat', key: 'boat', def: { name: 'Row Boat (this visit)', price: VENUE.boatRental }, y,
       desc: 'Row anywhere on the lake · board at the end of the main dock',
-      btn: button(w - 70 - 170, y + 14, 170, 72, boatRented ? 'RENTED' : `$${VENUE.boatRental}`, { fontSize: 26, color: !boatRented && inv.money >= VENUE.boatRental ? CONFIG.colors.text : CONFIG.colors.textMuted }),
+      btn: button(w - 70 - 170, y + (rowH - bh) / 2, 170, bh, boatRented ? 'RENTED' : `$${VENUE.boatRental}`, { fontSize: 26, color: !boatRented && inv.money >= VENUE.boatRental ? CONFIG.colors.text : CONFIG.colors.textMuted }),
       enabled: !boatRented });
-    y += 112;
+    y += rowH;
   }
   for (const [k, b] of Object.entries(CONFIG.baits)) if (b.price > 0) add('bait', k);
+  const nextCooler = CONFIG.lodge.coolers[inv.lodge.coolerLevel || 0];
+  if (nextCooler && SHOP.lodge) add('cooler', nextCooler);
   y += 30;
   for (const [k, r] of Object.entries(CONFIG.rods)) if (r.price > 0 || inv.rod !== k) add('rod', k);
   return rows;
@@ -588,19 +623,25 @@ function updateShop() {
   if (!tap) return;
   input.consumeTap();
   if (hit(ui.close, tap)) { state = 'explore'; audio.play('click'); return; }
-  for (const r of shopRows) {
-    if (!r.enabled || !hit(r.btn, tap)) continue;
+  shopBuy(shopRows, tap);
+}
+
+function shopBuy(rows, tap) {
+  for (const r of rows) {
+    if (!hit(r.btn, tap)) continue;
+    if (r.locked) { fx.screenText(r.desc, CONFIG.colors.textMuted, 26); audio.play('miss', { volume: 0.5 }); return; }
+    if (!r.enabled) return;
     if (r.kind === 'rod' && inv.rodsOwned.includes(r.key)) { inv.rod = r.key; inv.save(); audio.play('click'); return; }
+    if (inv.money < r.def.price) { fx.screenText('Not enough money', CONFIG.colors.danger, 32); audio.play('miss'); return; }
+    inv.money -= r.def.price;
     if (r.kind === 'boat') {
-      if (inv.money < r.def.price) { fx.screenText('Not enough money', CONFIG.colors.danger, 32); audio.play('miss'); return; }
-      inv.money -= r.def.price; inv.save(); boatRented = true;
+      inv.save(); boatRented = true;
       fx.screenText('Boat rented! Board it at the end of the main dock.', CONFIG.colors.good, 28);
       audio.play('powerup');
       return;
     }
-    if (inv.money < r.def.price) { fx.screenText('Not enough money', CONFIG.colors.danger, 32); audio.play('miss'); return; }
-    inv.money -= r.def.price;
     if (r.kind === 'bait') { inv.addBait(r.key, r.def.pack || 1); inv.current = r.key; }
+    else if (r.kind === 'cooler') inv.lodge.coolerLevel = (inv.lodge.coolerLevel || 0) + 1;
     else { inv.rodsOwned.push(r.key); inv.rod = r.key; }
     inv.save();
     fx.screenText(`Bought ${r.def.name}!`, CONFIG.colors.good, 34);
@@ -619,22 +660,287 @@ function drawPanel(ctx, title) {
   drawButton(ctx, ui.close);
 }
 
-function drawShopUI(ctx) {
+function drawShopRows(ctx, rows) {
   const { width: w } = screen;
-  shopRows = shopRows || buildShopRows();
-  drawPanel(ctx, SHOP.label);
-  text(ctx, `You have $${inv.money}`, 60, 225, { size: 22, weight: 800, align: 'left', color: CONFIG.colors.accent });
   let lastKind = null;
-  for (const r of shopRows) {
-    if (lastKind && lastKind !== r.kind) {
-      ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(60, r.y - 20, w - 120, 2);
+  for (const r of rows) {
+    if (lastKind && lastKind !== r.kind && (r.kind === 'rod' || lastKind === 'boat')) {
+      ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(60, r.y - 18, w - 120, 2);
     }
     lastKind = r.kind;
     const owned = r.kind === 'bait' && !r.def.lure ? `  (have ${inv.count(r.key)})` : '';
-    text(ctx, r.def.name + owned, 60, r.y + 34, { size: 28, weight: 900, align: 'left', maxWidth: r.btn.x - 80 });
-    text(ctx, r.desc, 60, r.y + 70, { size: 18, weight: 600, align: 'left', color: CONFIG.colors.textMuted, maxWidth: r.btn.x - 76 });
+    const mid = r.btn.y + r.btn.h / 2;
+    ctx.globalAlpha = r.locked ? 0.55 : 1;
+    text(ctx, r.def.name + owned, 60, mid - 14, { size: 27, weight: 900, align: 'left', maxWidth: r.btn.x - 80 });
+    text(ctx, r.desc, 60, mid + 20, { size: 18, weight: 600, align: 'left', color: CONFIG.colors.textMuted, maxWidth: r.btn.x - 76 });
+    ctx.globalAlpha = 1;
     drawButton(ctx, r.btn);
   }
+}
+
+function drawShopUI(ctx) {
+  shopRows = shopRows || buildShopRows();
+  drawPanel(ctx, SHOP.label);
+  text(ctx, `You have $${inv.money}`, 60, 225, { size: 22, weight: 800, align: 'left', color: CONFIG.colors.accent });
+  drawShopRows(ctx, shopRows);
+}
+
+// ---------------- Grandpa's Lodge ----------------
+const LODGE_TABS = [['rooms', 'ROOMS'], ['board', 'BOARD'], ['cooler', 'COOLER'], ['shop', 'SHOP']];
+const LODGE_TOP = 340;
+
+function openLodge() {
+  state = 'lodge';
+  player.walking = false;
+  audio.play('click');
+}
+
+function lodgeTabs() {
+  const { width: w } = screen;
+  const gap = 8, tw = (w - 100 - gap * 3) / 4;
+  return LODGE_TABS.map(([k, label], i) => {
+    let badge = '';
+    if (k === 'board') badge = inv.lodge.board.some((s, j) => s.order && canFill(j).ok) ? ' !' : '';
+    if (k === 'cooler') badge = ` ${inv.cooler.length}`;
+    return { key: k, btn: button(50 + i * (tw + gap), 248, tw, 66, label + badge, { fontSize: 22, stroke: lodgeTab === k ? CONFIG.colors.accent : CONFIG.colors.accent2, fill: lodgeTab === k ? '#2b4a66' : undefined }) };
+  });
+}
+
+function buildLodgeRows() {
+  const { width: w, height: h } = screen;
+  const rows = [];
+  let y = LODGE_TOP;
+  if (lodgeTab === 'rooms') {
+    for (const k of Object.keys(CONFIG.lodge.rooms)) {
+      const def = roomDef(k), st = roomState(k);
+      if (def.soon) { rows.push({ kind: 'soon', key: k, def, y, h: 104 }); y += 116; continue; }
+      const lv = nextLevel(k);
+      const c = lv ? canRestore(k) : null;
+      const lines = lv ? lv.bundle.length : 0;
+      const rh = lv ? 150 + lines * 32 : 110;
+      const label = !lv ? 'STYLE' : st.level === 0 ? 'RESTORE' : 'UPGRADE';
+      const btn = button(w - 70 - 190, y + rh - 92, 190, 72, label, { fontSize: 26, stroke: c?.ok ? CONFIG.colors.good : CONFIG.colors.accent2, color: !lv || c?.ok ? CONFIG.colors.text : CONFIG.colors.textMuted });
+      const styleBtn = lv && st.level > 0 ? button(w - 70 - 190, y + 14, 190, 56, 'STYLE', { fontSize: 22 }) : null;
+      rows.push({ kind: 'room', key: k, def, st, lv, c, y, h: rh, btn, styleBtn });
+      y += rh + 12;
+    }
+  } else if (lodgeTab === 'board') {
+    inv.lodge.board.forEach((s, i) => {
+      const c = s.order ? canFill(i) : null;
+      rows.push({ kind: 'order', i, s, c, y, h: 190,
+        btn: s.order ? button(w - 70 - 190, y + 100, 190, 72, 'FILL', { fontSize: 28, stroke: c.ok ? CONFIG.colors.good : CONFIG.colors.accent2, color: c.ok ? CONFIG.colors.text : CONFIG.colors.textMuted }) : null });
+      y += 202;
+    });
+  } else if (lodgeTab === 'cooler') {
+    const cap = coolerCap();
+    const rh = Math.min(66, Math.floor((h - 130 - (y + 50)) / Math.max(cap, 1)));
+    y += 50;
+    inv.cooler.forEach((f, i) => {
+      rows.push({ kind: 'fish', i, f, y, h: rh, btn: button(w - 70 - 150, y + 4, 150, rh - 8, `SELL $${f.value}`, { fontSize: 20, stroke: CONFIG.colors.accent }) });
+      y += rh;
+    });
+  } else if (lodgeTab === 'shop') {
+    return buildShopRows(LODGE_TOP + 10, 96).map((r) => ({ ...r, shopRow: true }));
+  }
+  return rows;
+}
+
+function updateLodge() {
+  lodgeRows = buildLodgeRows();
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  lodgeAction(tap);
+  lodgeRows = buildLodgeRows();   // tab or contents changed: rebuild before drawing
+}
+
+function lodgeAction(tap) {
+  if (hit(ui.close, tap)) { state = 'explore'; audio.play('click'); return; }
+  for (const tb of lodgeTabs()) if (hit(tb.btn, tap)) { lodgeTab = tb.key; audio.play('click'); return; }
+  if (lodgeTab === 'shop') { shopBuy(lodgeRows, tap); return; }
+  for (const r of lodgeRows) {
+    if (r.styleBtn && hit(r.styleBtn, tap)) { styleRoom = r.key; state = 'style'; audio.play('click'); return; }
+    if (!r.btn || !hit(r.btn, tap)) continue;
+    if (r.kind === 'room') {
+      if (!r.lv) { styleRoom = r.key; state = 'style'; audio.play('click'); return; }
+      if (!r.c.ok) {
+        fx.screenText(!r.c.match.ok ? 'Keep the fish it needs in your cooler first' : `Need $${r.lv.cost}`, CONFIG.colors.danger, 28);
+        audio.play('miss'); return;
+      }
+      const first = r.st.level === 0;
+      restore(r.key);
+      audio.play('fanfare'); juice.flash(CONFIG.colors.good, 0.25); juice.shake(8);
+      const msg = `${r.def.name} ${first ? 'restored' : 'upgraded'}! New: ${r.lv.unlocks}`;
+      if (first && r.def.styles) { styleRoom = r.key; state = 'style'; pendingToast = msg; }
+      else fx.screenText(msg, CONFIG.colors.good, 26);
+      return;
+    }
+    if (r.kind === 'order') {
+      if (!r.c.ok) { fx.screenText('You need those fish in your cooler', CONFIG.colors.danger, 30); audio.play('miss'); return; }
+      const got = fillOrder(r.i);
+      fx.screenText(`Request filled! +$${got}`, CONFIG.colors.accent, 40);
+      audio.play('coin'); audio.play('catch', { volume: 0.7 }); haptic(40);
+      return;
+    }
+    if (r.kind === 'fish') {
+      const got = sellFromCooler(r.i);
+      fx.screenText(`+$${got}`, CONFIG.colors.accent, 40);
+      audio.play('coin');
+      return;
+    }
+  }
+}
+
+function drawLodge(ctx) {
+  const { width: w } = screen;
+  lodgeRows = lodgeRows || buildLodgeRows();
+  drawPanel(ctx, SHOP.label);
+  text(ctx, `You have $${inv.money}`, 60, 225, { size: 22, weight: 800, align: 'left', color: CONFIG.colors.accent });
+  for (const tb of lodgeTabs()) drawButton(ctx, tb.btn);
+  const muted = CONFIG.colors.textMuted, good = CONFIG.colors.good;
+  if (lodgeTab === 'shop') { drawShopRows(ctx, lodgeRows.filter((r) => r.shopRow)); return; }
+  if (lodgeTab === 'cooler') {
+    text(ctx, `Cooler ${inv.cooler.length}/${coolerCap()} · kept fish fill requests and rooms`, 60, LODGE_TOP + 20, { size: 20, weight: 700, align: 'left', color: muted, maxWidth: w - 120 });
+    if (!inv.cooler.length) text(ctx, 'Empty. Tap KEEP on a catch card to store a fish here.', w / 2, LODGE_TOP + 140, { size: 22, weight: 700, color: muted });
+  }
+  if (lodgeTab === 'board' && inv.lodge.board.every((s) => !s.order)) text(ctx, 'No requests right now. Check back soon.', w / 2, LODGE_TOP + 120, { size: 22, color: muted });
+  for (const r of lodgeRows) {
+    if (r.kind !== 'fish') {
+      ctx.fillStyle = 'rgba(255,255,255,.06)';
+      roundRect(ctx, 50, r.y, w - 100, r.h, 16); ctx.fill();
+    }
+    if (r.kind === 'soon') {
+      ctx.globalAlpha = 0.6;
+      text(ctx, r.def.name, 74, r.y + 36, { size: 26, weight: 900, align: 'left' });
+      text(ctx, 'COMING SOON', w - 74, r.y + 36, { size: 18, weight: 900, align: 'right', color: CONFIG.colors.accent2 });
+      text(ctx, r.def.blurb, 74, r.y + 74, { size: 18, weight: 600, align: 'left', color: muted, maxWidth: w - 150 });
+      ctx.globalAlpha = 1;
+    } else if (r.kind === 'room') {
+      const style = r.st.level > 0 && r.def.styles ? r.def.styles[r.st.style ?? 0].name : null;
+      text(ctx, r.def.name, 74, r.y + 36, { size: 28, weight: 900, align: 'left' });
+      const status = r.st.level === 0 ? 'Broken down' : `Restored${r.def.levels.length > 1 ? ` · level ${r.st.level}/${r.def.levels.length}` : ''}${style ? ` · ${style}` : ''}`;
+      text(ctx, status, 74, r.y + 68, { size: 19, weight: 800, align: 'left', color: r.st.level ? good : CONFIG.colors.danger, maxWidth: r.styleBtn ? r.styleBtn.x - 90 : w - 150 });
+      if (r.lv) {
+        let ly = r.y + 106;
+        text(ctx, `Needs $${r.lv.cost} +`, 74, ly, { size: 20, weight: 800, align: 'left', color: r.c.cash ? good : CONFIG.colors.accent });
+        for (const p of r.c.match.progress) {
+          ly += 32;
+          const ok = p.have >= p.need;
+          text(ctx, `${ok ? '✓' : '·'} ${p.label}  (${Math.min(p.have, p.need)}/${p.need})`, 90, ly, { size: 20, weight: 700, align: 'left', color: ok ? good : CONFIG.colors.text, maxWidth: r.btn.x - 110 });
+        }
+        text(ctx, `Unlocks: ${r.lv.unlocks}`, 74, r.y + r.h - 22, { size: 17, weight: 700, align: 'left', color: CONFIG.colors.accent2, maxWidth: r.btn.x - 90 });
+        if (r.styleBtn) drawButton(ctx, r.styleBtn);
+      } else text(ctx, 'Fully restored', 74, r.y + 96, { size: 20, weight: 700, align: 'left', color: muted });
+      drawButton(ctx, r.btn);
+    } else if (r.kind === 'order') {
+      if (!r.s.order) {
+        const sec = Math.max(0, r.s.wait);
+        text(ctx, 'Pinned note: "back later!"', 74, r.y + 70, { size: 22, weight: 800, align: 'left', color: muted });
+        text(ctx, `New request in ${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`, 74, r.y + 110, { size: 20, weight: 700, align: 'left', color: muted });
+        continue;
+      }
+      const o = r.s.order;
+      text(ctx, `${o.who} wants:`, 74, r.y + 40, { size: 22, weight: 800, align: 'left', color: muted, maxWidth: w - 150 });
+      const p = r.c.match.progress[0];
+      text(ctx, p.label, 74, r.y + 84, { size: 28, weight: 900, align: 'left', maxWidth: w - 150 });
+      text(ctx, `In cooler: ${Math.min(p.have, p.need)}/${p.need}`, 74, r.y + 124, { size: 20, weight: 700, align: 'left', color: p.have >= p.need ? good : muted });
+      text(ctx, `Pays $${o.reward}`, 74, r.y + 160, { size: 24, weight: 900, align: 'left', color: CONFIG.colors.accent });
+      drawButton(ctx, r.btn);
+    } else if (r.kind === 'fish') {
+      const d = CONFIG.species[r.f.key];
+      ctx.fillStyle = d?.color || '#888';
+      ctx.beginPath(); ctx.arc(76, r.y + r.h / 2, 9, 0, Math.PI * 2); ctx.fill();
+      text(ctx, d?.name || r.f.key, 96, r.y + r.h / 2, { size: 22, weight: 800, align: 'left', maxWidth: 260 });
+      text(ctx, `${r.f.weight.toFixed(2)} lb`, r.btn.x - 20, r.y + r.h / 2, { size: 20, weight: 700, align: 'right', color: muted });
+      drawButton(ctx, r.btn);
+    }
+  }
+}
+
+function styleButtons() {
+  const { width: w } = screen;
+  const def = roomDef(styleRoom);
+  return def.styles.map((s, i) => ({ i, s, btn: button(60, 330 + i * 190, w - 120, 170, '', {}) }));
+}
+
+function updateStyle() {
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  for (const b of styleButtons()) if (hit(b.btn, tap)) {
+    setStyle(styleRoom, b.i);
+    fx.screenText(pendingToast || `${b.s.name} it is!`, CONFIG.colors.good, pendingToast ? 26 : 36);
+    pendingToast = null;
+    audio.play('pickup');
+    state = 'lodge';
+    return;
+  }
+}
+
+function drawStyle(ctx) {
+  const { width: w, height: h } = screen;
+  ctx.globalAlpha = 0.7; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  ctx.fillStyle = CONFIG.colors.card;
+  roundRect(ctx, 30, 160, w - 60, 820, 26); ctx.fill();
+  ctx.strokeStyle = CONFIG.colors.accent; ctx.lineWidth = 4; ctx.stroke();
+  text(ctx, `Pick a style: ${roomDef(styleRoom).name}`, w / 2, 230, { size: 32, weight: 900, stroke: 5, maxWidth: w - 120 });
+  text(ctx, 'You can change it later', w / 2, 280, { size: 20, weight: 700, color: CONFIG.colors.textMuted });
+  const cur = roomState(styleRoom).style;
+  for (const b of styleButtons()) {
+    const { x, y, w: bw, h: bh } = b.btn;
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; roundRect(ctx, x, y, bw, bh, 18); ctx.fill();
+    ctx.strokeStyle = cur === b.i ? CONFIG.colors.accent : 'rgba(255,255,255,.2)'; ctx.lineWidth = 4; ctx.stroke();
+    // mini building preview
+    const px = x + 30, py = y + 30;
+    ctx.fillStyle = b.s.roof; ctx.beginPath(); ctx.moveTo(px - 8, py + 50); ctx.lineTo(px + 8, py); ctx.lineTo(px + 152, py); ctx.lineTo(px + 168, py + 50); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = b.s.wall; ctx.fillRect(px, py + 50, 160, 60);
+    ctx.fillStyle = b.s.trim; ctx.fillRect(px + 20, py + 64, 34, 26); ctx.fillRect(px + 106, py + 64, 34, 26);
+    ctx.fillStyle = '#4a2e18'; ctx.fillRect(px + 66, py + 66, 28, 44);
+    text(ctx, b.s.name, x + 230, y + bh / 2, { size: 30, weight: 900, align: 'left' });
+  }
+}
+
+// ---------------- Grandpa's letter (first run) ----------------
+function letterBtn() {
+  const { width: w, height: h } = screen;
+  return button(w / 2 - 180, h - 260, 360, 88, "LET'S GET TO WORK", { fontSize: 28, stroke: CONFIG.colors.good });
+}
+
+function updateLetter() {
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  if (!hit(letterBtn(), tap)) return;
+  inv.lodge.seenLetter = true; inv.save();
+  state = 'explore';
+  audio.play('powerup');
+  fx.screenText('Find the lodge by the main dock', CONFIG.colors.accent2, 32);
+}
+
+function drawLetter(ctx) {
+  const { width: w, height: h } = screen;
+  ctx.globalAlpha = 0.75; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  const x = 50, y = 150, pw = w - 100, ph = h - 300;
+  ctx.save();
+  ctx.translate(w / 2, y + ph / 2); ctx.rotate(-0.012); ctx.translate(-w / 2, -(y + ph / 2));
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRect(ctx, x + 10, y + 14, pw, ph, 10); ctx.fill();
+  ctx.fillStyle = '#f3e6c8'; roundRect(ctx, x, y, pw, ph, 10); ctx.fill();
+  ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = 'rgba(120,90,50,.12)';
+  for (let ly = y + 90; ly < y + ph - 40; ly += 40) ctx.fillRect(x + 30, ly, pw - 60, 2);
+  let ly = y + 80;
+  const lines = CONFIG.lodge.letter;
+  lines.forEach((para, i) => {
+    const last = i >= lines.length - 2;
+    const wrapped = wrapText(ctx, para, pw - 90, 26);
+    for (const ln of wrapped) {
+      text(ctx, ln, last ? x + pw - 60 : x + 45, ly, { size: 26, weight: 700, align: last ? 'right' : 'left', color: '#4a3622' });
+      ly += 38;
+    }
+    ly += 18;
+  });
+  ctx.restore();
+  drawButton(ctx, letterBtn());
 }
 
 // ---------------- journal ----------------
@@ -663,7 +969,7 @@ function loadSave() {
   let code = null;
   try { code = window.prompt('Paste your save code (this replaces your current save):'); } catch { /* blocked */ }
   if (!code) return;
-  if (inv.importCode(code)) { fx.screenText('Save loaded!', CONFIG.colors.good, 38); audio.play('win'); }
+  if (inv.importCode(code)) { ensureLodge(); fillBoard(); fx.screenText('Save loaded!', CONFIG.colors.good, 38); audio.play('win'); }
   else { fx.screenText("That save code didn't work", CONFIG.colors.danger, 30); audio.play('miss'); }
 }
 
@@ -696,6 +1002,8 @@ window.__pond = {
   get ui() { return ui; },
   get tourney() { return tourney; },
   get venue() { return VENUE_KEY; },
+  get lodgeRows() { return lodgeRows; },
+  setLodgeTab: (k) => { lodgeTab = k; },
   get docks() { return DOCKS; },
   get paperRows() { return paperRows; },
   depthAt: (x, y) => depthAtLake(x, y),
