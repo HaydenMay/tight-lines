@@ -43,7 +43,7 @@
   - Biggest single fish
   - Heaviest bag of 5 (bigger catches replace your smallest)
   - Species hunt (only one species counts)
-  - Most fish
+  - Variety (most different species; total weight breaks ties). Replaced "Most fish", which rewarded spamming small catches.
   - (later) rarity points, night events, weather conditions
 - **Rivals fish the lake with you** (see below). A live leaderboard updates as anyone weighs in.
 - **Number of rivals is set per tournament** (part of the event's rules), not fixed by tier.
@@ -51,6 +51,16 @@
 ### Between tournaments: free fishing
 - **No-stakes fishing** at any unlocked venue: catch and sell to raise entry fees, scout the water, gather live bait, hunt the venue's legendary.
 - Shop (bait, lures, rods; later boats and gear).
+
+### Legend Hunts (newspaper event)
+- **Legendary fish are never in normal catch tables or tournaments.** They're only catchable during a **Legend Hunt**.
+- A legend is **sighted** periodically (big shadow + swirl, minimap marker, rivals shout about it). Fishing its zone near the latest sighting, at a hot spot, with the right bait (live bait best) raises the per-bite odds.
+- **Race:** you and the other hunters all go for it. **First to land it wins the bounty**; the hunt ends immediately. Nobody lands it = "got away... this time."
+- Legend catch card: **SELL** or **MOUNT IT** (trophy, shown with ★ in the journal).
+
+### Economy
+- Fish value grows **gently** with size: `value × (1 + weight)^0.6`, so giants don't break the game.
+- **Tournaments are the main income**; shop items are priced as real goals (Graphite $600, Pro $2,500).
 
 ### Meta: career
 - **Venue unlocks need both:** place in a tier's tournaments to earn the **invite**, then **buy the license** with money.
@@ -68,6 +78,9 @@
 - **They're on the lake with you:** visible characters walking the shore, casting, and occasionally **visibly pulling in fish**. Their catches post to the leaderboard.
 - **They fish anywhere** (not limited to bubbles) and can find things in different spots, just like the player. They can fish hot spots too (which drains them).
 - **No sabotage.** They never interfere with the player directly (no taking the spot the player is standing in, no tangling lines, etc.).
+- **Strength = event tier + a nudge toward your gear.** Each event sets rival skill and rod; if your rod is better, rivals get partway there too.
+- **Rule-aware:** rivals weigh several spots by what the current rule rewards (where the hunted species lives, deep water for big-fish events, the latest legend sighting).
+- **Tension:** lead-change alerts, a final-minute warning, live headlines.
 - **Why they matter:** pressure (named rivals weighing in beats "target: 6.2 lb"), memorable goals ("beat Earl"), and **hints through trash talk** ("Earl swears by stink bait out deep") that teach the game without tutorials.
 - **Looks:** procedural characters (portrait + name + one trait). Candidate source: the Producers character generator.
 - Rival AI is simulated, not a real player: their catch rate and size come from tunable skill values, nudged by where they're standing.
@@ -102,6 +115,9 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 4. **One 5-minute tournament at the pond:** entry fee, rotating rule, rivals walking the lake and visibly catching fish, live leaderboard, top-3 payout, results screen.
 5. Free fishing stays available for earning entry fees.
 
+### Milestone 1.5: Balance pass + Legend Hunt  ✅ built Nov 30, 2026
+- Economy rebalance, Variety rule, tougher rule-aware rivals, alerts, Legend Hunt + trophies.
+
 ### Milestone 2: Career shell + look  ← NEXT
 - Venue map, invites + licenses, tournament calendar per venue.
 - Art pass: angled camera, polished vector style, sound.
@@ -125,4 +141,5 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - Nov 30, 2026: Bite cue (shadow + bubbles) and harmless nibbles; stamina fights.
 - Nov 30, 2026: Unlocks need invite (placing) AND license (money).
 - Nov 30, 2026: Art = polished flat vector, angled top-down camera, to start.
+- Nov 30, 2026: Legendaries move to Legend Hunts (race, first to land wins bounty + trophy); Variety replaces Numbers Game; rivals scale by event tier + nudge toward your gear; fish pay less, upgrades cost more.
 - Nov 30, 2026: Home pond = home base; tournaments are picked from a newspaper (The Tackle Times); sign-up starts a prep countdown; row boat later for the lake.

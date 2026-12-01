@@ -119,7 +119,7 @@ export function drawPlayer(ctx, p, t, rodBend = 0, colors = null) {
   return tip;
 }
 
-export function drawMinimap(ctx, x, y, w, player, lure, view, spots = []) {
+export function drawMinimap(ctx, x, y, w, player, lure, view, spots = [], sighting = null) {
   const s = w / WORLD.w, h = WORLD.h * s;
   ctx.save();
   ctx.globalAlpha = 0.85;
@@ -137,6 +137,13 @@ export function drawMinimap(ctx, x, y, w, player, lure, view, spots = []) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = C().shopRoof;
   ctx.fillRect(x + SHOP.x * s, y + SHOP.y * s, Math.max(4, SHOP.w * s), Math.max(4, SHOP.h * s));
+  if (sighting) {
+    const pulse = 5 + 3 * Math.sin(performance.now() / 180);
+    ctx.globalAlpha = Math.max(0.35, 1 - sighting.t / 20);
+    ctx.strokeStyle = CONFIG.rarityColors.legendary; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x + sighting.x * s, y + sighting.y * s, pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (lure?.inWater) { ctx.fillStyle = C().bobberTop; ctx.beginPath(); ctx.arc(x + lure.x * s, y + lure.y * s, 3, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = C().playerHat;
   ctx.beginPath(); ctx.arc(x + player.x * s, y + player.y * s, 4.5, 0, Math.PI * 2); ctx.fill();

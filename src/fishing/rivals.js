@@ -22,6 +22,7 @@ export class Rival {
     this.bobber = null;
     this.stay = 0;
     this.biteTimer = rand(R().rivalBiteMin, R().rivalBiteMax) / def.skill;
+    this.skill = def.skill;
     this.fighting = 0;       // seconds left in a visible fight
     this.anim = null;        // landed-fish arc animation
     this.say = null;         // { text, t }
@@ -30,40 +31,48 @@ export class Rival {
 }
 
 export class Rivals {
-  constructor(count) {
+  // opts: { skill, rod, zoneScore(zone, hot) -> number, spotBonus(point) -> number,
+  //         legendChance(rival, point, hot) -> 0..1 }
+  constructor(count, opts = {}) {
+    this.opts = opts;
     const pool = [...CONFIG.rivals].sort(() => Math.random() - 0.5).slice(0, count);
     this.list = pool.map((d, i) => new Rival(d, i, SHORE_RING[Math.floor(Math.random() * SHORE_RING.length)]));
+    for (const r of this.list) r.skill = r.def.skill * (opts.skill ?? 1);
     this.talkTimer = R().talkEvery * 0.5;
   }
 
-  // Pick a new place to fish (away from the player), maybe near a hot spot.
+  // Pick a new place to fish: away from the player (no sabotage), weighing a
+  // handful of options by what the current rule rewards (rule-aware), hot
+  // spots, and (in a Legend Hunt) the latest sighting.
   chooseSpot(r, player, lure, spots) {
     const away = (p) => Math.hypot(p.x - player.x, p.y - player.y) > R().keepAway
       && (!lure.inWater || Math.hypot(p.x - lure.x, p.y - lure.y) > R().keepAway)
       && !this.list.some((o) => o !== r && o.target && Math.hypot(o.target.x - p.x, o.target.y - p.y) < 140);
     const options = SHORE_RING.map((p, i) => ({ ...p, i })).filter(away);
     if (!options.length) return null;
-    let pick = options[Math.floor(Math.random() * options.length)];
-    let castAt = null;
+    const cands = [];
+    // hot spots in casting range
     if (Math.random() < R().rivalHotChance) {
-      const live = spots.list.filter((s) => !s.dying && away(s));
-      let best = null;
-      for (const s of live) for (const o of options) {
-        const d = Math.hypot(s.x - o.x, s.y - o.y);
-        if (d < R().rivalCastMax && (!best || d < best.d)) best = { o, s, d };
-      }
-      if (best) { pick = best.o; castAt = { x: best.s.x, y: best.s.y }; }
-    }
-    if (!castAt) {
-      for (let k = 0; k < 20; k++) {
-        const dist = rand(R().rivalCastMin, R().rivalCastMax);
-        const a = pick.facing + rand(-0.5, 0.5);
-        const p = { x: pick.x + Math.cos(a) * dist, y: pick.y + Math.sin(a) * dist };
-        if (isFishableWater(p.x, p.y) && away(p)) { castAt = p; break; }
+      for (const s of spots.list) {
+        if (s.dying || !away(s)) continue;
+        let best = null;
+        for (const o of options) { const d = Math.hypot(s.x - o.x, s.y - o.y); if (d < R().rivalCastMax && (!best || d < best.d)) best = { o, d }; }
+        if (best) cands.push({ o: best.o, at: { x: s.x, y: s.y }, hot: true });
       }
     }
-    if (!castAt) return null;
-    return { ring: pick.i, target: castAt };
+    // random casts from random shore points
+    for (let k = 0; k < R().smartSpots; k++) {
+      const o = options[Math.floor(Math.random() * options.length)];
+      const dist = rand(R().rivalCastMin, R().rivalCastMax);
+      const a = o.facing + rand(-0.5, 0.5);
+      const p = { x: o.x + Math.cos(a) * dist, y: o.y + Math.sin(a) * dist };
+      if (isFishableWater(p.x, p.y) && away(p)) cands.push({ o, at: p, hot: false });
+    }
+    if (!cands.length) return null;
+    const score = (c) => (this.opts.zoneScore?.(zoneAt(c.at.x, c.at.y), c.hot) ?? 0)
+      + (c.hot ? 0.5 : 0) + (this.opts.spotBonus?.(c.at) ?? 0) + Math.random() * 0.4;
+    const best = cands.reduce((a, b) => (score(b) > score(a) ? b : a));
+    return { ring: best.o.i, target: best.at };
   }
 
   // Walk along the shore ring (short way round) to the chosen point.
@@ -130,7 +139,7 @@ export class Rivals {
         r.stay -= dt;
         r.biteTimer -= dt;
         if (r.biteTimer <= 0) {
-          r.biteTimer = rand(R().rivalBiteMin, R().rivalBiteMax) / r.def.skill;
+          r.biteTimer = rand(R().rivalBiteMin, R().rivalBiteMax) / r.skill;
           r.fighting = rand(2.5, 6);  // visible fight: bent rod, splashing bobber
         } else if (r.stay <= 0 || crowded) {
           r.state = 'idle';
@@ -152,12 +161,15 @@ export class Rivals {
 
   land(r, spots, onCatch) {
     const hotSpot = spots.find(r.target.x, r.target.y);
-    if (Math.random() > Math.min(0.95, R().rivalLandChance * r.def.skill)) {
-      r.say = { text: 'Aw, lost him!', t: 2.5 };
+    const zone = zoneAt(r.target.x, r.target.y);
+    const rod = this.opts.rod || 'oldRod';
+    const chance = this.opts.legendChance?.(r, r.target, !!hotSpot, zone) || 0;
+    const c = rollCatch(zone, r.def.bait, rod, !!hotSpot, chance ? { legend: { key: this.opts.legendKey, chance } } : {});
+    if (Math.random() > Math.min(0.95, R().rivalLandChance * r.skill * (c.def.rarity === 'legendary' ? 0.6 : 1))) {
+      r.say = { text: c.def.rarity === 'legendary' ? 'NO! It was HIM! He snapped my line!' : 'Aw, lost him!', t: 3 };
+      onCatch?.(r, c, true);
       return;
     }
-    const zone = zoneAt(r.target.x, r.target.y);
-    const c = rollCatch(zone, r.def.bait, 'oldRod', !!hotSpot);
     if (hotSpot) spots.deplete(hotSpot);
     r.catches.push(c);
     r.anim = { t: 0, from: { ...r.bobber }, catch: c };

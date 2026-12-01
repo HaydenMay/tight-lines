@@ -12,7 +12,7 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
    - **Shallows:** bluegill, perch, carp... and junk
    - **Weed Bed:** perch, crappie, bass, pike
    - **Dock Pilings:** crappie, bass, catfish
-   - **Deep Hole:** catfish, walleye, trout... and *Old Whiskers* (legendary)
+   - **Deep Hole:** catfish, walleye, trout (and, only during a Legend Hunt, *Old Whiskers*)
    Spots move after a few catches (or after a while), RuneScape-style.
 3. **Cast:** drag back and release. The guide line turns **green** when you're aiming into a spot.
 4. **Wait + twitch:** tap to twitch. The lure doesn't move, but a good rhythm (about 1 per second, green ring) makes fish bite sooner. Spamming (red ring) slows things down. Lures get 2× the twitch bonus.
@@ -22,7 +22,9 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
 
 ## Tournaments (PAPER button)
 
-Open **The Tackle Times** to see upcoming tournaments. Enter the **Pond Derby** ($20): after a 1-minute prep countdown, you get 5 minutes against rival anglers who fish the lake with you. The rule changes every edition (Big Fish, Bag of 5, Species Hunt, Numbers Game). The live leaderboard shows the standings, and the top 3 split the prize pool. Rivals' chatter has hints. Other venues unlock with an invite (3 top-3 finishes) plus a license (coming soon).
+Open **The Tackle Times** to see upcoming events. Enter the **Pond Derby** ($25): after a 1-minute prep countdown, you get 5 minutes against rival anglers who fish the lake with you. The rule changes every edition (Big Fish, Bag of 5, Species Hunt, Variety).
+
+**Legend Hunt: Old Whiskers** ($50): legendary fish only appear during hunts. Watch for sightings (swirls, minimap marker), fish the deep water nearby (live bait helps), and be the first to land him for the $600 bounty. Mount him as a trophy. The live leaderboard shows the standings, and the top 3 split the prize pool. Rivals' chatter has hints. Other venues unlock with an invite (3 top-3 finishes) plus a license (coming soon).
 
 ## Bait & Tackle (the hut by the main dock)
 

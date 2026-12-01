@@ -11,13 +11,13 @@ import { juice, ease } from '../core/juice.js';
 import { text, button, hit, drawButton, roundRect } from '../core/ui.js';
 import { WORLD, START, SHOP, lerp, clamp, rand, randInt, walkable, inWater, isFishableWater, zoneAt } from '../fishing/lake.js';
 import { Spots } from '../fishing/spots.js';
-import { rollCatch } from '../fishing/loot.js';
+import { rollCatch, fishValue } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
 import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
-  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival,
+  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival, drawFishSide,
 } from '../fishing/draw.js';
 
 const T = () => CONFIG.tuning;
@@ -158,7 +158,7 @@ export const gameScene = {
     drawShop(ctx);
 
     const bend = state === 'fight' ? 0.6 + Math.sin(t * 25) * 0.15 : 0;
-    if (tourney) for (const r of tourney.rivals.list) drawRival(ctx, r, t);
+    if (tourney) { drawSighting(ctx); for (const r of tourney.rivals.list) drawRival(ctx, r, t); }
     const tip = drawPlayer(ctx, player, t, bend);
 
     if (state === 'casting') {
@@ -208,12 +208,12 @@ export const gameScene = {
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
     text(ctx, inv.rodDef().name, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4 });
     const overlay = ['shop', 'journal', 'paper', 'results'].includes(state);
-    const competing = tourney && (tourney.phase === 'live' || tourney.phase === 'overtime');
+    const competing = tourney && !tourney.isLegend && (tourney.phase === 'live' || tourney.phase === 'overtime');
     if (!overlay && !['fight', 'reveal'].includes(state) && !competing) {
       const mw = T().player.minimapWidth;
-      drawMinimap(ctx, w - mw - 16, 96, mw, player, lure, view, spots.list);
+      drawMinimap(ctx, w - mw - 16, 96, mw, player, lure, view, spots.list, tourney?.isLegend && !tourney.legendWinner ? tourney.sighting : null);
     }
-    if (tourney && !overlay) drawTourneyHUD(ctx, competing && state !== 'fight');
+    if (tourney && !overlay) drawTourneyHUD(ctx, competing && state !== 'fight' && state !== 'reveal');
 
     const hint = {
       explore: press?.aiming
@@ -242,7 +242,7 @@ export const gameScene = {
     }
     if (state === 'reveal' && reveal) {
       drawCatchCard(ctx, reveal.info, w, h, reveal.appear.v);
-      if (reveal.appear.v > 0.97) { drawButton(ctx, ui.sell); if (reveal.info.baitKey) drawButton(ctx, ui.useBait); }
+      if (reveal.appear.v > 0.97) { drawButton(ctx, ui.sell); if (reveal.info.baitKey || reveal.info.rarity === 'legendary') drawButton(ctx, ui.useBait); }
     }
     if (state === 'shop') drawShopUI(ctx);
     if (state === 'journal') drawJournal(ctx);
@@ -266,9 +266,11 @@ function layoutUI() {
     loadSave: button(80 + (w - 140) / 2, h - 180, (w - 140) / 2, 72, 'LOAD SAVE', { fontSize: 24 }),
   };
   const cy = h / 2 - 400;
-  if (reveal?.info.baitKey) {
+  if (reveal?.info.baitKey || reveal?.info.rarity === 'legendary') {
     ui.sell = button(w / 2 - 270, cy + 600, 260, 92, `SELL $${reveal.info.value}`, { fontSize: 32, stroke: CONFIG.colors.accent });
-    ui.useBait = button(w / 2 + 10, cy + 600, 260, 92, 'USE AS BAIT', { fontSize: 30, stroke: CONFIG.colors.good });
+    ui.useBait = reveal.info.baitKey
+      ? button(w / 2 + 10, cy + 600, 260, 92, 'USE AS BAIT', { fontSize: 30, stroke: CONFIG.colors.good })
+      : button(w / 2 + 10, cy + 600, 260, 92, 'MOUNT IT', { fontSize: 32, stroke: CONFIG.rarityColors.legendary });
   } else {
     ui.sell = button(w / 2 - 160, cy + 600, 320, 92, `SELL $${reveal?.info.value ?? 0}`, { fontSize: 32, stroke: CONFIG.colors.accent });
   }
@@ -360,7 +362,8 @@ function updateWaiting(dt) {
     lure.wait -= dt;
     if (lure.wait <= 0) {
       // something noticed the bait: it swims in (visible shadow + bubbles)
-      lure.catch = rollCatch(lure.zone, inv.current, inv.rod, !!lure.spot);
+      const lc = tourney ? tourney.myLegendChance(lure.zone, !!lure.spot, lure) : 0;
+      lure.catch = rollCatch(lure.zone, inv.current, inv.rod, !!lure.spot, lc ? { legend: { key: tourney.ed.legend, chance: lc } } : {});
       lure.phase = 'approach';
       lure.approachTotal = rand(B().approachMin, B().approachMax);
       lure.timer = lure.approachTotal;
@@ -466,12 +469,13 @@ function landCatch() {
   const c = lure.catch, d = c.def;
   const rec = inv.record(c.key, c.weight, c.length);
   if (lure.spot) spots.deplete(lure.spot);
-  const value = c.junk ? d.value : Math.max(1, Math.round(d.value * (1 + c.weight)));
+  const value = fishValue(d, c.weight);
   let note = null;
   if (tourney && (tourney.live || tourney.phase === 'overtime')) {
     tourney.addMine(c);
     const ok = counts(c, tourney.ed);
-    note = ok ? { text: `Counts! Your ${ruleText(tourney.ed).name} score: ${fmtScore(scoreOf(tourney.mine, tourney.ed), tourney.ed)}`, good: true }
+    if (tourney.isLegend) note = ok ? { text: 'YOU LANDED THE LEGEND! The bounty is yours!', good: true } : { text: 'Not him... keep hunting!', good: false };
+    else note = ok ? { text: `Counts! Your ${ruleText(tourney.ed).name} score: ${fmtScore(scoreOf(tourney.mine, tourney.ed), tourney.ed)}`, good: true }
       : { text: "Doesn't count for this tournament", good: false };
   }
   reveal = {
@@ -507,6 +511,10 @@ function updateReveal(dt) {
     inv.addBait(reveal.info.baitKey, 1);
     fx.screenText(`+1 ${CONFIG.baits[reveal.info.baitKey].name}`, CONFIG.colors.good, 40);
     audio.play('blip');
+  } else if (reveal.info.rarity === 'legendary' && hit(ui.useBait, input.tapped)) {
+    inv.mount(reveal.info.key, reveal.info.weight);
+    fx.screenText(`${reveal.info.name} mounted! (Journal)`, CONFIG.rarityColors.legendary, 36);
+    audio.play('win');
   } else return;
   input.consumeTap();
   reveal = null;
@@ -636,7 +644,7 @@ function drawJournal(ctx) {
     const j = inv.journal[k];
     ctx.fillStyle = CONFIG.rarityColors[d.rarity];
     ctx.beginPath(); ctx.arc(72, y + 4, 9, 0, Math.PI * 2); ctx.fill();
-    text(ctx, j ? d.name : '???', 94, y + 4, { size: 26, weight: 900, align: 'left', color: j ? CONFIG.colors.text : CONFIG.colors.textMuted });
+    text(ctx, j ? d.name + (inv.trophies[k] ? '  ★' : '') : '???', 94, y + 4, { size: 26, weight: 900, align: 'left', color: inv.trophies[k] ? CONFIG.rarityColors.legendary : j ? CONFIG.colors.text : CONFIG.colors.textMuted });
     if (j) text(ctx, `×${j.count} · ${j.best.toFixed(2)} lb · ${(j.longest || 0).toFixed(1)} in`, w - 60, y + 4, { size: 20, weight: 700, align: 'right', color: CONFIG.colors.textMuted });
     else text(ctx, d.rarity, w - 60, y + 4, { size: 20, weight: 700, align: 'right', color: CONFIG.rarityColors[d.rarity] });
     y += 58;
@@ -663,54 +671,95 @@ window.__pond = {
 };
 
 
-// ================= TOURNAMENTS =================
+// ================= TOURNAMENTS + LEGEND HUNTS =================
 const mmss = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.floor(Math.max(0, sec) % 60)).padStart(2, '0')}`;
+const horn = (end) => audio.play({ wave: 'sawtooth', freq: 220, freqEnd: end ? 160 : 220, dur: end ? 1.1 : 0.9, vol: 0.35 });
 
 function updateTournament(dt) {
-  if (tourney.phase === 'done') return;
-  tourney.rivals.update(dt, {
-    live: tourney.live || tourney.phase === 'overtime',
-    player, lure, spots,
-    onCatch: (r, c) => {
-      const s = toScreen({ x: r.x, y: r.y - 40 });
-      const ok = counts(c, tourney.ed);
-      juice.floatText(s.x, s.y, c.junk ? c.def.name : `${c.weight.toFixed(2)} lb`, ok ? r.def.shirt : CONFIG.colors.textMuted, 26);
-      if (ok) tourney.headline(`${r.name} landed a ${c.weight.toFixed(2)} lb ${c.def.name}!`);
-    },
-  });
-  const busy = state === 'fight' || state === 'casting' || (state === 'waiting' && lure.phase === 'bite');
-  const ev = tourney.update(dt, busy);
-  if (ev === 'start') {
-    fx.screenText('GO!', CONFIG.colors.good, 90);
-    tourney.headline(`${tourney.ev.name} is underway! ${ruleText(tourney.ed).name}.`);
-    audio.play({ wave: 'sawtooth', freq: 220, freqEnd: 220, dur: 0.9, vol: 0.35 });
-    haptic(120);
-  } else if (ev === 'timeup') {
-    if (state === 'waiting') backToExplore();
-    if (['shop', 'journal', 'paper'].includes(state)) state = 'explore';
-    if (state === 'reveal') { reveal = null; backToExplore(); }
-    results = tourney.finish();
-    state = 'results';
-    audio.play({ wave: 'sawtooth', freq: 220, freqEnd: 160, dur: 1.1, vol: 0.35 });
-    audio.play(results.place <= 3 && results.score > 0 ? 'win' : 'lose');
+  if (tourney.phase === 'done' && results) return;
+  if (tourney.phase !== 'done') {
+    tourney.rivals.update(dt, {
+      live: tourney.live,
+      player, lure, spots,
+      onCatch: (r, c, lost) => {
+        tourney.rivalCatch(r, c, lost);
+        if (lost) return;
+        const s = toScreen({ x: r.x, y: r.y - 40 });
+        const ok = counts(c, tourney.ed);
+        juice.floatText(s.x, s.y, c.junk ? c.def.name : `${c.weight.toFixed(2)} lb`, ok ? r.def.shirt : CONFIG.colors.textMuted, 26);
+        if (ok && !tourney.isLegend) tourney.headline(`${r.name} landed a ${c.weight.toFixed(2)} lb ${c.def.name}!`);
+      },
+    });
+  }
+  const busy = state === 'fight' || state === 'casting' || state === 'reveal' || (state === 'waiting' && lure.phase === 'bite');
+  tourney.update(dt, busy);
+
+  while (tourney.events.length) {
+    const ev = tourney.events.shift();
+    if (ev === 'start') {
+      fx.screenText('GO!', CONFIG.colors.good, 90);
+      tourney.headline(tourney.isLegend ? `The hunt is on! Watch for ${CONFIG.species[tourney.ed.legend].name} out deep.` : `${tourney.ev.name} is underway! ${ruleText(tourney.ed).name}.`);
+      horn(false); haptic(120);
+    } else if (ev === 'lead') {
+      const top = tourney.board()[0];
+      tourney.headline(top.you ? 'You take the lead!' : `${top.name} takes the lead!`);
+      audio.play(top.you ? 'powerup' : 'miss', { volume: 0.6 });
+    } else if (ev === 'final') {
+      tourney.headline('ONE MINUTE LEFT!');
+      audio.play('hit'); haptic(60);
+    } else if (ev === 'sighting') {
+      const sg = tourney.sighting;
+      ripple(sg.x, sg.y, 160, 2.2); ripple(sg.x, sg.y, 110, 1.6);
+      const name = CONFIG.species[tourney.ed.legend].name;
+      tourney.headline(`${name} just swirled! Check the map.`);
+      const r = tourney.rivals.list[Math.floor(Math.random() * tourney.rivals.list.length)];
+      if (r) r.say = { text: ['Did you SEE that?!', "He's out there! Over by the deep water!", "That's him! That's Whiskers!"][Math.floor(Math.random() * 3)], t: 3.5 };
+      audio.play({ wave: 'sine', freq: 90, freqEnd: 50, dur: 0.6, vol: 0.5 }); haptic(50);
+    } else if (ev === 'timeup') {
+      if (state === 'waiting') backToExplore();
+      if (['shop', 'journal', 'paper'].includes(state)) state = 'explore';
+      if (state === 'reveal') { reveal = null; backToExplore(); }
+      if (state === 'fight') { fight = null; backToExplore(); }
+      results = tourney.finish();
+      state = 'results';
+      horn(true);
+      const good = results.legend ? results.won : results.place <= 3 && results.score > 0;
+      audio.play(good ? 'win' : 'lose');
+    }
   }
 }
 
+// world-space: the legend's latest sighting (big shadow + swirl), drawn under everything else
+function drawSighting(ctx) {
+  const sg = tourney?.sighting;
+  if (!sg || tourney.legendWinner) return;
+  const fade = Math.max(0, 1 - sg.t / 8);
+  if (fade <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = 0.35 * fade;
+  ctx.fillStyle = CONFIG.colors.fishShadow;
+  ctx.translate(sg.x, sg.y);
+  ctx.rotate(sg.t * 0.4);
+  ctx.beginPath(); ctx.ellipse(0, 0, 80, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-70, 0); ctx.lineTo(-110, -24); ctx.lineTo(-110, 24); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
 function drawTourneyHUD(ctx, showBoard) {
-  const { width: w } = screen;
+  const { width: w, height: h } = screen;
   const tr = ruleText(tourney.ed);
-  // banner / timer
   if (tourney.phase === 'countdown') {
     text(ctx, `${tourney.ev.name} starts in ${mmss(tourney.timer)}`, w / 2, 148, { size: 26, weight: 900, stroke: 6, color: CONFIG.colors.accent });
-    text(ctx, `${tr.name}: ${tr.desc}`, w / 2, 182, { size: 19, weight: 700, stroke: 4 });
+    text(ctx, tr.desc, w / 2, 182, { size: 19, weight: 700, stroke: 4 });
   } else {
-    const low = tourney.timer < 30 && tourney.phase === 'live';
-    text(ctx, tourney.phase === 'overtime' ? 'FINAL FISH!' : mmss(tourney.timer), w / 2, 46, { size: 48, weight: 900, stroke: 7, color: low ? CONFIG.colors.danger : CONFIG.colors.text });
-    text(ctx, tr.name, w / 2, 86, { size: 20, weight: 800, stroke: 4, color: CONFIG.colors.accent });
+    const low = tourney.timer < CONFIG.tournament.finalMinute && tourney.phase === 'live';
+    const pulse = low ? 1 + 0.06 * Math.sin(t * 10) : 1;
+    text(ctx, tourney.phase === 'overtime' ? 'FINAL FISH!' : mmss(tourney.timer), w / 2, 46, { size: 48 * pulse, weight: 900, stroke: 7, color: low ? CONFIG.colors.danger : CONFIG.colors.text });
+    text(ctx, tourney.isLegend ? `Legend Hunt · bounty $${tourney.ev.bounty}` : tr.name, w / 2, 86, { size: 20, weight: 800, stroke: 4, color: CONFIG.colors.accent });
+    if (tourney.isLegend && tourney.sighting) text(ctx, `Last sighting ${Math.floor(tourney.sighting.t)}s ago`, w / 2, 112, { size: 17, weight: 700, stroke: 4, color: CONFIG.colors.textMuted });
   }
-  // headlines
-  tourney.ticker.forEach((tk, i) => text(ctx, tk.text, w / 2, (tourney.phase === 'countdown' ? 216 : 120) + i * 30, { size: 20, weight: 800, stroke: 5, alpha: Math.min(1, tk.t) }));
-  // leaderboard
+  // headlines sit above the bottom buttons, clear of the leaderboard
+  tourney.ticker.forEach((tk, i) => text(ctx, tk.text, w / 2, h - 300 - i * 32, { size: 21, weight: 800, stroke: 5, alpha: Math.min(1, tk.t) }));
   if (!showBoard) return;
   const rows = tourney.board();
   const bw = 318, x = w - bw - 14, y = 96;
@@ -725,9 +774,10 @@ function drawTourneyHUD(ctx, showBoard) {
 }
 
 // ---- newspaper ----
+const PAPER_TOP = 310, PAPER_ROW = 215;
 function buildPaperRows() {
   const { width: w } = screen;
-  let y = 330;
+  let y = PAPER_TOP;
   return Object.entries(CONFIG.events).map(([key, ev]) => {
     const l = career.listings[key];
     let label, enabled = false, why = '';
@@ -735,10 +785,10 @@ function buildPaperRows() {
       label = 'LOCKED';
       why = career.inviteEarned() ? 'Invite earned! License coming soon.' : `Invite: ${career.stats.podiums}/${CONFIG.tournament.podiumsForInvite} top-3 finishes + license`;
     } else if (tourney && tourney.key === key) label = tourney.phase === 'countdown' ? 'SIGNED UP' : 'IN PROGRESS';
-    else if (tourney) { label = 'BUSY'; why = 'Finish your current tournament first'; }
-    else { label = `ENTER $${ev.fee}`; enabled = true; if (inv.money < ev.fee) why = `You need $${ev.fee}. Free fish and sell to earn it.`; }
-    const row = { key, ev, l, y, why, enabled, btn: button(w - 64 - 210, y + 150, 210, 70, label, { fontSize: 24, fill: '#2b2418', stroke: enabled && inv.money >= ev.fee ? '#2f7d3a' : '#8a7c66', color: '#f3ead7' }) };
-    y += 270;
+    else if (tourney) { label = 'BUSY'; why = 'Finish your current event first'; }
+    else { label = `ENTER $${ev.fee}`; enabled = true; if (inv.money < ev.fee) why = `Need $${ev.fee}. Free fish and sell to earn it.`; }
+    const row = { key, ev, l, y, why, enabled, btn: button(w - 64 - 210, y + 124, 210, 64, label, { fontSize: 23, fill: '#2b2418', stroke: enabled && inv.money >= ev.fee ? '#2f7d3a' : '#8a7c66', color: '#f3ead7' }) };
+    y += PAPER_ROW;
     return row;
   });
 }
@@ -756,7 +806,7 @@ function updatePaper() {
     tourney = new Tournament(r.key);
     state = 'explore';
     fx.screenText(`Signed up! Starts in ${mmss(tourney.timer)}`, CONFIG.colors.good, 34);
-    tourney.headline('Rivals are arriving. Scout the water!');
+    tourney.headline(tourney.isLegend ? 'Hunters are gathering. Live bait helps!' : 'Rivals are arriving. Scout the water!');
     audio.play('powerup');
     return;
   }
@@ -771,18 +821,21 @@ function drawPaper(ctx) {
   const ink = '#2b2418';
   text(ctx, 'THE TACKLE TIMES', 60, 194, { size: 40, weight: 900, color: ink, align: 'left' });
   ctx.fillStyle = ink; ctx.fillRect(56, 232, w - 112, 3); ctx.fillRect(56, 240, w - 112, 1);
-  text(ctx, `Upcoming tournaments  ·  Career: ${career.stats.wins} wins, ${career.stats.podiums} podiums`, w / 2, 270, { size: 19, weight: 700, color: ink });
+  text(ctx, `Career: ${career.stats.wins} wins · ${career.stats.podiums} podiums · ${career.stats.legends} legends`, w / 2, 270, { size: 19, weight: 700, color: ink });
   drawButton(ctx, { ...ui.close, fill: ink, stroke: ink, color: '#f3ead7' });
   for (const r of paperRows) {
     const tr = ruleText(r.l);
     const dim = r.ev.locked ? 0.45 : 1;
-    text(ctx, r.ev.name.toUpperCase(), 64, r.y + 10, { size: 32, weight: 900, align: 'left', color: ink, alpha: dim });
-    text(ctx, `${r.ev.venueName}${r.ev.venue === 'home' ? ' (your home pond)' : ''}`, 64, r.y + 48, { size: 20, weight: 700, align: 'left', color: ink, alpha: dim * 0.8 });
-    text(ctx, `${tr.name}: ${tr.desc}`, 64, r.y + 82, { size: 20, weight: 800, align: 'left', color: '#7a3b1e', alpha: dim });
-    text(ctx, `Entry $${r.ev.fee} · Prize pool $${career.pool(r.key)} · ${r.l.rivals} rivals · ${Math.round(r.ev.duration / 60)} min`, 64, r.y + 114, { size: 19, weight: 700, align: 'left', color: ink, alpha: dim });
-    if (r.why) text(ctx, r.why, 64, r.y + 185, { size: 16, weight: 700, align: 'left', color: '#7a3b1e', alpha: 0.9 });
+    const legend = r.ev.type === 'legend';
+    text(ctx, r.ev.name.toUpperCase(), 64, r.y + 8, { size: legend ? 27 : 30, weight: 900, align: 'left', color: legend ? '#8a4a00' : ink, alpha: dim });
+    text(ctx, `${r.ev.venueName}${r.ev.venue === 'home' ? ' (home)' : ''}${legend ? ' · sighted near the Deep Hole!' : ''}`, 64, r.y + 40, { size: 18, weight: 700, align: 'left', color: ink, alpha: dim * 0.8 });
+    text(ctx, legend ? tr.desc : `${tr.name}: ${tr.desc}`, 64, r.y + 68, { size: 19, weight: 800, align: 'left', color: '#7a3b1e', alpha: dim });
+    text(ctx, legend
+      ? `Entry $${r.ev.fee} · Bounty $${r.ev.bounty} · ${r.l.rivals} hunters · ${Math.round(r.ev.duration / 60)} min`
+      : `Entry $${r.ev.fee} · Prize pool $${career.pool(r.key)} · ${r.l.rivals} rivals · ${Math.round(r.ev.duration / 60)} min`, 64, r.y + 96, { size: 18, weight: 700, align: 'left', color: ink, alpha: dim });
+    if (r.why) text(ctx, r.why, 64, r.y + 156, { size: 15, weight: 700, align: 'left', color: '#7a3b1e', alpha: 0.9 });
     drawButton(ctx, r.btn);
-    ctx.fillStyle = ink; ctx.globalAlpha = 0.25; ctx.fillRect(56, r.y + 240, w - 112, 2); ctx.globalAlpha = 1;
+    ctx.fillStyle = ink; ctx.globalAlpha = 0.25; ctx.fillRect(56, r.y + 200, w - 112, 2); ctx.globalAlpha = 1;
   }
 }
 
@@ -802,6 +855,23 @@ function drawResults(ctx) {
   ctx.globalAlpha = 0.65; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
   ctx.fillStyle = CONFIG.colors.card;
   roundRect(ctx, 30, 120, w - 60, h - 200, 26); ctx.fill();
+
+  if (results.legend) {
+    const L = CONFIG.species[tourney.ed.legend];
+    ctx.strokeStyle = results.won ? CONFIG.rarityColors.legendary : CONFIG.colors.accent2; ctx.lineWidth = 6; ctx.stroke();
+    text(ctx, 'LEGEND HUNT RESULTS', w / 2, 190, { size: 32, weight: 900, stroke: 5 });
+    const head = results.won ? `YOU LANDED ${L.name.toUpperCase()}!` : results.winner ? `${results.winner} landed ${L.name}` : `${L.name} got away... this time`;
+    text(ctx, head, w / 2, 290, { size: results.won ? 40 : 34, weight: 900, stroke: 6, color: results.won ? CONFIG.rarityColors.legendary : CONFIG.colors.text });
+    if (results.fish) {
+      drawFishSide(ctx, w / 2, 460, 320, L.color);
+      text(ctx, `${results.fish.weight.toFixed(2)} lb · ${results.fish.length.toFixed(1)} in`, w / 2, 600, { size: 30, weight: 900, color: CONFIG.colors.accent });
+    }
+    text(ctx, results.won ? `Bounty: +$${results.prize}` : `No bounty this time (entry was $${tourney.ev.fee})`, w / 2, 680, { size: 26, weight: 800, color: results.won ? CONFIG.colors.good : CONFIG.colors.textMuted });
+    if (results.won) text(ctx, 'Mount it from the catch card to keep it in your Journal ★', w / 2, 724, { size: 18, weight: 700, color: CONFIG.colors.textMuted });
+    drawButton(ctx, ui.resultsOk);
+    return;
+  }
+
   const won = results.place === 1 && results.score > 0, podium = results.place <= 3 && results.score > 0;
   ctx.strokeStyle = won ? CONFIG.colors.accent : podium ? CONFIG.colors.good : CONFIG.colors.accent2; ctx.lineWidth = 5; ctx.stroke();
   const ord = ['1st', '2nd', '3rd'][results.place - 1] || `${results.place}th`;
@@ -814,7 +884,7 @@ function drawResults(ctx) {
     text(ctx, `${i + 1}`, 80, y, { size: 26, weight: 900, color: i < 3 ? CONFIG.colors.accent : CONFIG.colors.textMuted });
     ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(118, y, 10, 0, Math.PI * 2); ctx.fill();
     text(ctx, r.name, 140, y, { size: 24, weight: r.you ? 900 : 700, align: 'left' });
-    text(ctx, fmtScore(r.score, tourney.ed), w - 220, y, { size: 22, weight: 800, align: 'right', color: CONFIG.colors.textMuted });
+    text(ctx, fmtScore(r.score, tourney.ed), w - 200, y, { size: 22, weight: 800, align: 'right', color: CONFIG.colors.textMuted });
     text(ctx, r.prize ? `+$${r.prize}` : '', w - 76, y, { size: 22, weight: 900, align: 'right', color: CONFIG.colors.good });
     y += 60;
   });

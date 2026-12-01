@@ -144,6 +144,7 @@ export const CONFIG = {
     economy: {
       trophyPercent: 0.85,  // top 15% weight for a species = trophy
       sizeSkew: 1.8,        // higher = big fish rarer (rods reduce this)
+      valueExp: 0.6,        // sell price = value x (1 + weight)^valueExp  (lower = giants pay less)
     },
     haptics: 1,
   },
@@ -192,7 +193,8 @@ export const CONFIG = {
     shallows: { bluegill: 40, perch: 25, crappie: 8, carp: 10, bass: 5, boot: 5, can: 5, shades: 2 },
     weeds: { perch: 20, crappie: 22, bluegill: 10, bass: 25, pike: 8, carp: 5, boot: 5, can: 5 },
     pilings: { crappie: 28, bluegill: 18, bass: 22, catfish: 12, perch: 10, can: 6, shades: 4 },
-    deep: { catfish: 32, walleye: 18, trout: 18, carp: 12, whiskers: 2, bass: 4, boot: 8, can: 6 },
+    deep: { catfish: 32, walleye: 18, trout: 18, carp: 12, bass: 4, boot: 8, can: 6 },
+    // (legendaries are NOT in these tables: they only appear during Legend Hunts)
   },
 
   // ---- Bait: shifts the odds, never guarantees ----
@@ -200,13 +202,13 @@ export const CONFIG = {
   baits: {
     worms: { name: 'Worms', price: 0, pack: 0, infinite: 1, lure: 0, waitMult: 1,
       favors: { bluegill: 1.5, perch: 1.5, crappie: 1.2, catfish: 1.2, carp: 1.2, bass: 0.7, pike: 0.3, trout: 0.8, walleye: 0.8, whiskers: 0.2 } },
-    minnows: { name: 'Minnows', price: 10, pack: 5, infinite: 0, lure: 0, waitMult: 1,
+    minnows: { name: 'Minnows', price: 20, pack: 5, infinite: 0, lure: 0, waitMult: 1,
       favors: { crappie: 2, bass: 1.8, walleye: 2, pike: 1.8, trout: 1.5, bluegill: 0.5, perch: 0.7, carp: 0.3, whiskers: 0.6 } },
-    crawfish: { name: 'Crawfish', price: 15, pack: 5, infinite: 0, lure: 0, waitMult: 1,
+    crawfish: { name: 'Crawfish', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 1,
       favors: { bass: 2.2, catfish: 1.8, walleye: 1.5, carp: 1.2, bluegill: 0.3, perch: 0.5, crappie: 0.5, whiskers: 1 } },
-    stinkbait: { name: 'Stink Bait', price: 15, pack: 5, infinite: 0, lure: 0, waitMult: 0.8,
+    stinkbait: { name: 'Stink Bait', price: 30, pack: 5, infinite: 0, lure: 0, waitMult: 0.8,
       favors: { catfish: 3, carp: 2.5, whiskers: 2, bluegill: 0.3, perch: 0.3, crappie: 0.3, bass: 0.3, pike: 0.1, trout: 0.2, walleye: 0.4 } },
-    spinner: { name: 'Spinner Lure', price: 60, pack: 0, infinite: 0, lure: 1, waitMult: 1.1,
+    spinner: { name: 'Spinner Lure', price: 150, pack: 0, infinite: 0, lure: 1, waitMult: 1.1,
       favors: { bass: 2, pike: 2.5, trout: 2.2, walleye: 1.4, crappie: 1, bluegill: 0.4, perch: 0.6, catfish: 0.2, carp: 0.1, whiskers: 0.1 } },
     liveBluegill: { name: 'Live Bluegill', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
       favors: { bass: 2.5, pike: 2.5, catfish: 2, walleye: 1.5, whiskers: 4, bluegill: 0.1, perch: 0.2, crappie: 0.3, carp: 0.3, trout: 0.5 } },
@@ -220,10 +222,10 @@ export const CONFIG = {
   tournament: {
     countdown: 60,          // seconds between signing up and the starting horn (prep time)
     payout: { first: 0.6, second: 0.25, third: 0.15 },
-    rivalBiteMin: 14,       // seconds between rival bites (÷ skill)...
-    rivalBiteMax: 30,
+    rivalBiteMin: 10,       // seconds between rival bites (÷ skill)...
+    rivalBiteMax: 22,
     rivalLandChance: 0.75,  // chance a rival lands a fish once hooked (x skill)
-    rivalHotChance: 0.35,   // chance a rival heads for a hot spot when moving
+    rivalHotChance: 0.5,    // chance a rival heads for a hot spot when moving
     rivalStayMin: 40,       // seconds a rival fishes one place before moving
     rivalStayMax: 85,
     rivalWalkSpeed: 150,
@@ -232,21 +234,36 @@ export const CONFIG = {
     keepAway: 200,          // rivals never fish within this of you or your bobber (no sabotage)
     talkEvery: 20,          // seconds between rival chatter
     podiumsForInvite: 3,    // top-3 finishes needed for the next venue's invite
+    gearNudge: 0.5,         // rivals' rod moves this far toward your rod tier (0 = never, 1 = always match)
+    skillPerRodTier: 0.12,  // + rival skill per rod tier you own above the event's baseline
+    smartSpots: 12,         // spots a rival weighs when picking where to fish (rule-aware)
+    finalMinute: 60,        // 'final minute' warning
+    sightingEvery: 35,      // Legend Hunt: seconds between legend sightings
+    legendRivalMult: 0.7,   // rivals' odds of hooking the legend vs yours (balance)
+  },
+
+  // ---- Legendary fish: ONLY catchable during a Legend Hunt, in their zone ----
+  // chance = per bite in the right zone, x bait, x hot spot, x near the latest sighting
+  legends: {
+    whiskers: { zone: 'deep', baseChance: 0.025, hotMult: 2, sightingMult: 2.5, sightingRadius: 240,
+      baitMult: { worms: 0.2, minnows: 0.6, crawfish: 1, stinkbait: 1.6, spinner: 0.1, liveBluegill: 3, livePerch: 2.5, liveCrappie: 3 } },
   },
 
   // Newspaper listings. venue 'home' = the pond. locked = not open yet.
   // rule: 'rotate' picks a random rule each edition from rules.
   events: {
-    pondDerby: { name: 'Pond Derby', venue: 'home', venueName: 'Home Pond', rule: 'rotate', rules: ['biggest', 'bag5', 'species', 'count'], fee: 20, bonus: 40, rivalsMin: 3, rivalsMax: 4, duration: 300, locked: 0 },
-    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'bag5', fee: 75, bonus: 200, rivalsMin: 5, rivalsMax: 5, duration: 300, locked: 1 },
-    riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'species'], fee: 150, bonus: 400, rivalsMin: 6, rivalsMax: 6, duration: 300, locked: 1 },
+    pondDerby: { name: 'Pond Derby', venue: 'home', venueName: 'Home Pond', rule: 'rotate', rules: ['biggest', 'bag5', 'species', 'variety'], fee: 25, bonus: 150, rivalsMin: 3, rivalsMax: 4, duration: 300, rivalSkill: 1.0, rivalRod: 'oldRod', locked: 0 },
+    whiskersHunt: { name: 'Legend Hunt: Old Whiskers', type: 'legend', legend: 'whiskers', venue: 'home', venueName: 'Home Pond', rule: 'legend', fee: 50, bounty: 600, rivalsMin: 4, rivalsMax: 5, duration: 360, rivalSkill: 1.1, rivalRod: 'graphite', locked: 0 },
+    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'bag5', fee: 100, bonus: 600, rivalsMin: 5, rivalsMax: 5, duration: 300, rivalSkill: 1.25, rivalRod: 'graphite', locked: 1 },
+    riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'species'], fee: 200, bonus: 1200, rivalsMin: 6, rivalsMax: 6, duration: 300, rivalSkill: 1.5, rivalRod: 'pro', locked: 1 },
   },
 
   ruleDefs: {
     biggest: { name: 'Big Fish', desc: 'Heaviest single fish wins' },
     bag5: { name: 'Bag of 5', desc: 'Your 5 heaviest fish add up' },
     species: { name: 'Species Hunt', desc: 'Total weight of {species} wins' },
-    count: { name: 'Numbers Game', desc: 'Most fish wins (junk doesn\'t count)' },
+    variety: { name: 'Variety', desc: 'Most different species wins' },
+    legend: { name: 'Legend Hunt', desc: 'First to land {legend} wins the bounty' },
   },
   speciesHuntPool: ['bluegill', 'perch', 'crappie', 'bass', 'catfish'],
 
@@ -263,8 +280,8 @@ export const CONFIG = {
   // ---- Rods: better odds and an easier fight, never a guarantee ----
   rods: {
     oldRod: { name: 'Old Rod', price: 0, zoneBonus: 0, lossMult: 1, rareMult: 1, bigBonus: 0 },
-    graphite: { name: 'Graphite Rod', price: 150, zoneBonus: 0.05, lossMult: 0.85, rareMult: 1.4, bigBonus: 0.3 },
-    pro: { name: 'Pro Rod', price: 600, zoneBonus: 0.1, lossMult: 0.7, rareMult: 2, bigBonus: 0.7 },
+    graphite: { name: 'Graphite Rod', price: 600, zoneBonus: 0.05, lossMult: 0.85, rareMult: 1.4, bigBonus: 0.3 },
+    pro: { name: 'Pro Rod', price: 2500, zoneBonus: 0.1, lossMult: 0.7, rareMult: 2, bigBonus: 0.7 },
   },
 
   debug: false,
