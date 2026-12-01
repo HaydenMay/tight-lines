@@ -80,14 +80,23 @@ export const CONFIG = {
       flightTime: 0.55,     // seconds in the air
       arcHeight: 120,
     },
+    water: {
+      openWaitMult: 1.5,    // open water: bites take this much longer
+      hotWaitMult: 0.6,     // hot spots (bubbles): bites come this much faster
+      hotRareMult: 2,       // hot spots: rare + legendary odds x this
+      hotBigBonus: 0.4,     // hot spots: tilt toward bigger fish
+      openJunkMult: 1.3,    // open water: a bit more junk
+      pilingsRange: 170,    // water this close to a dock end counts as Dock Pilings
+      shallowBelow: 0.25,   // depth < this = Shallows
+      deepAbove: 0.6,       // depth > this = Deep Hole (between = Weed Bed)
+    },
     spots: {
-      radius: 80,           // cast within this of a spot to fish it
+      radius: 80,           // cast within this of a hot spot to fish it
       catchesMin: 3,        // a spot gives this many catches...
       catchesMax: 6,        // ...before it moves
       lifeMin: 70,          // spots also drift away after this many seconds
       lifeMax: 140,
       respawnDelay: 5,
-      labelRange: 520,      // show spot names when you're this close
       minSpacing: 240,
     },
     bite: {
@@ -105,7 +114,9 @@ export const CONFIG = {
       nibbleGapMax: 1.1,
       biteWindow: 0.6,      // seconds to tap after the real bite
       perfectWindow: 0.18,  // tap this fast = perfect hook
-      emptyHintAfter: 2.5,  // seconds before "nothing biting here" shows
+      approachMin: 1.2,     // seconds a fish's shadow takes to swim in (the 'stop twitching' cue)
+      approachMax: 2.2,
+      approachDist: 170,    // how far away the shadow starts
     },
     fight: {
       trackHeight: 560,
@@ -123,6 +134,12 @@ export const CONFIG = {
       fishSpeedMin: 1.2,    // how fast the easiest fish chases its target
       fishSpeedMax: 4.5,    // ...and the hardest
       dartSpeed: 1.6,       // speed multiplier while a fish darts
+      staminaDrain: 0.32,   // energy lost per second while fighting (÷ fish stamina)
+      weightStamina: 0.8,   // the heaviest fish of a species get this much more stamina
+      restTime: 2.2,        // seconds a tired fish rests before surging again
+      restCalm: 0.25,       // how much it still moves while resting (0 = still)
+      surgeEnergy: 0.55,    // energy it comes back with after resting
+      restProgressBoost: 1.3, // reel faster while it's tired
     },
     economy: {
       trophyPercent: 0.85,  // top 15% weight for a species = trophy
@@ -134,21 +151,22 @@ export const CONFIG = {
   // ---- Fish & junk (all numbers live-tunable) ----
   // rarity: common | uncommon | rare | legendary | junk
   // difficulty 0-100, dartiness 0-1 (sudden jumps), sinkBias 0-1 (pulls down)
+  // stamina: how long it fights before tiring (1 = normal)
   // baitKey: small fish you can keep as live bait
   species: {
-    bluegill: { name: 'Bluegill', rarity: 'common', color: '#e0a83e', minWeight: 0.2, maxWeight: 1.6, minLength: 4, maxLength: 10, value: 3, difficulty: 20, dartiness: 0.05, sinkBias: 0, baitKey: 'liveBluegill' },
-    perch: { name: 'Yellow Perch', rarity: 'common', color: '#d9c23a', minWeight: 0.2, maxWeight: 1.5, minLength: 5, maxLength: 12, value: 3, difficulty: 25, dartiness: 0.15, sinkBias: 0, baitKey: 'livePerch' },
-    crappie: { name: 'Crappie', rarity: 'common', color: '#b9c4c9', minWeight: 0.3, maxWeight: 2, minLength: 6, maxLength: 13, value: 4, difficulty: 28, dartiness: 0.1, sinkBias: 0.1, baitKey: 'liveCrappie' },
-    bass: { name: 'Largemouth Bass', rarity: 'uncommon', color: '#6f9a45', minWeight: 1, maxWeight: 9, minLength: 10, maxLength: 24, value: 6, difficulty: 45, dartiness: 0.35, sinkBias: 0 },
-    carp: { name: 'Common Carp', rarity: 'uncommon', color: '#b08a4a', minWeight: 3, maxWeight: 25, minLength: 14, maxLength: 32, value: 4, difficulty: 50, dartiness: 0.05, sinkBias: 0.5 },
-    catfish: { name: 'Channel Catfish', rarity: 'uncommon', color: '#8a7a68', minWeight: 2, maxWeight: 22, minLength: 14, maxLength: 34, value: 6, difficulty: 55, dartiness: 0.15, sinkBias: 0.45 },
-    trout: { name: 'Rainbow Trout', rarity: 'rare', color: '#d391b5', minWeight: 1, maxWeight: 8, minLength: 10, maxLength: 24, value: 12, difficulty: 60, dartiness: 0.55, sinkBias: 0 },
-    walleye: { name: 'Walleye', rarity: 'rare', color: '#c8b35a', minWeight: 1, maxWeight: 10, minLength: 12, maxLength: 28, value: 12, difficulty: 55, dartiness: 0.25, sinkBias: 0.2 },
-    pike: { name: 'Northern Pike', rarity: 'rare', color: '#5f8a5a', minWeight: 3, maxWeight: 20, minLength: 20, maxLength: 40, value: 14, difficulty: 70, dartiness: 0.6, sinkBias: 0 },
-    whiskers: { name: 'Old Whiskers', rarity: 'legendary', color: '#4a3f36', minWeight: 40, maxWeight: 75, minLength: 45, maxLength: 60, value: 25, difficulty: 85, dartiness: 0.2, sinkBias: 0.6 },
-    boot: { name: 'Old Boot', rarity: 'junk', color: '#6b4a2b', minWeight: 0.8, maxWeight: 2, minLength: 10, maxLength: 12, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.3, junk: 'boot' },
-    can: { name: 'Tin Can', rarity: 'junk', color: '#9aa5ad', minWeight: 0.1, maxWeight: 0.3, minLength: 4, maxLength: 5, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.2, junk: 'can' },
-    shades: { name: 'Lost Sunglasses', rarity: 'junk', color: '#222222', minWeight: 0.1, maxWeight: 0.2, minLength: 5, maxLength: 6, value: 20, difficulty: 5, dartiness: 0, sinkBias: 0, junk: 'shades' },
+    bluegill: { name: 'Bluegill', rarity: 'common', color: '#e0a83e', minWeight: 0.2, maxWeight: 1.6, minLength: 4, maxLength: 10, value: 3, difficulty: 20, dartiness: 0.05, sinkBias: 0, stamina: 0.6, baitKey: 'liveBluegill' },
+    perch: { name: 'Yellow Perch', rarity: 'common', color: '#d9c23a', minWeight: 0.2, maxWeight: 1.5, minLength: 5, maxLength: 12, value: 3, difficulty: 25, dartiness: 0.15, sinkBias: 0, stamina: 0.6, baitKey: 'livePerch' },
+    crappie: { name: 'Crappie', rarity: 'common', color: '#b9c4c9', minWeight: 0.3, maxWeight: 2, minLength: 6, maxLength: 13, value: 4, difficulty: 28, dartiness: 0.1, sinkBias: 0.1, stamina: 0.7, baitKey: 'liveCrappie' },
+    bass: { name: 'Largemouth Bass', rarity: 'uncommon', color: '#6f9a45', minWeight: 1, maxWeight: 9, minLength: 10, maxLength: 24, value: 6, difficulty: 45, dartiness: 0.35, sinkBias: 0, stamina: 1.0 },
+    carp: { name: 'Common Carp', rarity: 'uncommon', color: '#b08a4a', minWeight: 3, maxWeight: 25, minLength: 14, maxLength: 32, value: 4, difficulty: 50, dartiness: 0.05, sinkBias: 0.5, stamina: 1.6 },
+    catfish: { name: 'Channel Catfish', rarity: 'uncommon', color: '#8a7a68', minWeight: 2, maxWeight: 22, minLength: 14, maxLength: 34, value: 6, difficulty: 55, dartiness: 0.15, sinkBias: 0.45, stamina: 1.4 },
+    trout: { name: 'Rainbow Trout', rarity: 'rare', color: '#d391b5', minWeight: 1, maxWeight: 8, minLength: 10, maxLength: 24, value: 12, difficulty: 60, dartiness: 0.55, sinkBias: 0, stamina: 1.1 },
+    walleye: { name: 'Walleye', rarity: 'rare', color: '#c8b35a', minWeight: 1, maxWeight: 10, minLength: 12, maxLength: 28, value: 12, difficulty: 55, dartiness: 0.25, sinkBias: 0.2, stamina: 1.1 },
+    pike: { name: 'Northern Pike', rarity: 'rare', color: '#5f8a5a', minWeight: 3, maxWeight: 20, minLength: 20, maxLength: 40, value: 14, difficulty: 70, dartiness: 0.6, sinkBias: 0, stamina: 1.3 },
+    whiskers: { name: 'Old Whiskers', rarity: 'legendary', color: '#4a3f36', minWeight: 40, maxWeight: 75, minLength: 45, maxLength: 60, value: 25, difficulty: 85, dartiness: 0.2, sinkBias: 0.6, stamina: 2.2 },
+    boot: { name: 'Old Boot', rarity: 'junk', color: '#6b4a2b', minWeight: 0.8, maxWeight: 2, minLength: 10, maxLength: 12, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.3, stamina: 0.2, junk: 'boot' },
+    can: { name: 'Tin Can', rarity: 'junk', color: '#9aa5ad', minWeight: 0.1, maxWeight: 0.3, minLength: 4, maxLength: 5, value: 1, difficulty: 5, dartiness: 0, sinkBias: 0.2, stamina: 0.2, junk: 'can' },
+    shades: { name: 'Lost Sunglasses', rarity: 'junk', color: '#222222', minWeight: 0.1, maxWeight: 0.2, minLength: 5, maxLength: 6, value: 20, difficulty: 5, dartiness: 0, sinkBias: 0, stamina: 0.2, junk: 'shades' },
   },
 
   rarityColors: {
@@ -159,14 +177,17 @@ export const CONFIG = {
     junk: '#a08f7a',
   },
 
-  // ---- Fishing spots: where they appear and what lives there ----
+  // ---- Water zones + hot spots ----
+  // You can fish ANY water; the zone (by depth / near docks) picks the catch table.
+  // Bubbles are rare hot spots in a zone: better odds, bigger fish, faster bites.
+  // count = how many hot spots of that zone exist at once.
   spotTypes: {
-    shallows: { name: 'Shallows', count: 2, depthMin: 0.05, depthMax: 0.3 },
-    weeds: { name: 'Weed Bed', count: 2, depthMin: 0.12, depthMax: 0.4 },
+    shallows: { name: 'Shallows', count: 1, depthMin: 0.05, depthMax: 0.25 },
+    weeds: { name: 'Weed Bed', count: 1, depthMin: 0.25, depthMax: 0.6 },
     pilings: { name: 'Dock Pilings', count: 1, depthMin: 0, depthMax: 1 },
-    deep: { name: 'Deep Hole', count: 2, depthMin: 0.62, depthMax: 1 },
+    deep: { name: 'Deep Hole', count: 1, depthMin: 0.62, depthMax: 1 },
   },
-  // Base odds per spot (relative weights). Bait and rods multiply these.
+  // Base odds per zone (relative weights). Bait, rods and hot spots multiply these.
   spotTables: {
     shallows: { bluegill: 40, perch: 25, crappie: 8, carp: 10, bass: 5, boot: 5, can: 5, shades: 2 },
     weeds: { perch: 20, crappie: 22, bluegill: 10, bass: 25, pike: 8, carp: 5, boot: 5, can: 5 },
@@ -194,6 +215,50 @@ export const CONFIG = {
     liveCrappie: { name: 'Live Crappie', price: 0, pack: 0, infinite: 0, lure: 0, waitMult: 0.9,
       favors: { bass: 2.5, pike: 2.5, walleye: 2, catfish: 2, whiskers: 3.5, bluegill: 0.2, perch: 0.2, crappie: 0.2, carp: 0.3, trout: 0.5 } },
   },
+
+  // ---- Tournaments ----
+  tournament: {
+    countdown: 60,          // seconds between signing up and the starting horn (prep time)
+    payout: { first: 0.6, second: 0.25, third: 0.15 },
+    rivalBiteMin: 14,       // seconds between rival bites (÷ skill)...
+    rivalBiteMax: 30,
+    rivalLandChance: 0.75,  // chance a rival lands a fish once hooked (x skill)
+    rivalHotChance: 0.35,   // chance a rival heads for a hot spot when moving
+    rivalStayMin: 40,       // seconds a rival fishes one place before moving
+    rivalStayMax: 85,
+    rivalWalkSpeed: 150,
+    rivalCastMin: 140,      // how far rivals cast
+    rivalCastMax: 320,
+    keepAway: 200,          // rivals never fish within this of you or your bobber (no sabotage)
+    talkEvery: 20,          // seconds between rival chatter
+    podiumsForInvite: 3,    // top-3 finishes needed for the next venue's invite
+  },
+
+  // Newspaper listings. venue 'home' = the pond. locked = not open yet.
+  // rule: 'rotate' picks a random rule each edition from rules.
+  events: {
+    pondDerby: { name: 'Pond Derby', venue: 'home', venueName: 'Home Pond', rule: 'rotate', rules: ['biggest', 'bag5', 'species', 'count'], fee: 20, bonus: 40, rivalsMin: 3, rivalsMax: 4, duration: 300, locked: 0 },
+    countyOpen: { name: 'County Lake Open', venue: 'county', venueName: 'County Lake', rule: 'bag5', fee: 75, bonus: 200, rivalsMin: 5, rivalsMax: 5, duration: 300, locked: 1 },
+    riverRun: { name: 'Cedar River Run', venue: 'river', venueName: 'Cedar River', rule: 'rotate', rules: ['biggest', 'species'], fee: 150, bonus: 400, rivalsMin: 6, rivalsMax: 6, duration: 300, locked: 1 },
+  },
+
+  ruleDefs: {
+    biggest: { name: 'Big Fish', desc: 'Heaviest single fish wins' },
+    bag5: { name: 'Bag of 5', desc: 'Your 5 heaviest fish add up' },
+    species: { name: 'Species Hunt', desc: 'Total weight of {species} wins' },
+    count: { name: 'Numbers Game', desc: 'Most fish wins (junk doesn\'t count)' },
+  },
+  speciesHuntPool: ['bluegill', 'perch', 'crappie', 'bass', 'catfish'],
+
+  // Rival anglers: skill ~1 = solid. Lines double as hints.
+  rivals: [
+    { name: 'Big Earl', shirt: '#3d6fb6', hat: '#c9452f', skill: 1.0, bait: 'stinkbait', lines: ['Stink bait out deep. Works every time.', "Them bubbles ain't the only place fish live, kid.", 'Catfish love the deep middle.'] },
+    { name: 'Dottie Mae', shirt: '#b5578d', hat: '#f2e2b3', skill: 0.95, bait: 'minnows', lines: ['Minnows by the weeds. Bass just can\'t help it.', 'Patience, honey. Let \'em nibble.', 'Bubbles mean the good fish are home.'] },
+    { name: 'Hank', shirt: '#4f7d3a', hat: '#5a4632', skill: 0.8, bait: 'worms', lines: ['Worms catch everything. Small everything.', 'Heard Old Whiskers only bites live bait.', 'Shallows are full of bluegill, if you like bluegill.'] },
+    { name: 'Lil Jo', shirt: '#e08a2e', hat: '#2f3e57', skill: 0.9, bait: 'spinner', lines: ['Twitch it steady, like a heartbeat.', 'Bubbles move. Gotta move with \'em.', 'Pike hit spinners like a freight train.'] },
+    { name: 'Professor Pike', shirt: '#5e5a7a', hat: '#d8d2c0', skill: 1.05, bait: 'liveBluegill', lines: ['Predators prefer live bait. Elementary.', 'Tired fish come in easy. Wait for the lull.', 'The dock posts hide more crappie than you\'d think.'] },
+    { name: 'Dee Dee', shirt: '#2a8c8c', hat: '#f0c860', skill: 0.85, bait: 'crawfish', lines: ['Crawfish by the dock posts. Trust me.', 'Big shadow means big fish. Don\'t rush it.', 'Walleye like it deep and a little dark.'] },
+  ],
 
   // ---- Rods: better odds and an easier fight, never a guarantee ----
   rods: {

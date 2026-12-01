@@ -95,7 +95,8 @@ export function drawTrees(ctx, view, player) {
 }
 
 // Top-down angler. `facing` is an angle; returns the rod tip position.
-export function drawPlayer(ctx, p, t, rodBend = 0) {
+export function drawPlayer(ctx, p, t, rodBend = 0, colors = null) {
+  const shirt = colors?.shirt || C().playerShirt, hat = colors?.hat || C().playerHat;
   const bob = p.walking ? Math.abs(Math.sin(t * 12)) * 3 : 0;
   const fx = Math.cos(p.facing), fy = Math.sin(p.facing);
   // rod
@@ -107,11 +108,11 @@ export function drawPlayer(ctx, p, t, rodBend = 0) {
   ctx.beginPath(); ctx.moveTo(hand.x, hand.y); ctx.quadraticCurveTo((hand.x + tip.x) / 2 - fy * rodBend * 10, (hand.y + tip.y) / 2 + fx * rodBend * 10, tip.x, tip.y); ctx.stroke();
   ctx.lineCap = 'butt';
   // body
-  ctx.fillStyle = C().playerShirt;
+  ctx.fillStyle = shirt;
   ctx.beginPath(); ctx.ellipse(p.x, p.y - bob, 18, 18, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke();
   // hat
-  ctx.fillStyle = C().playerHat;
+  ctx.fillStyle = hat;
   ctx.beginPath(); ctx.arc(p.x, p.y - bob, 14, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,.15)';
   ctx.beginPath(); ctx.arc(p.x + fx * 4, p.y - bob + fy * 4, 7, 0, Math.PI * 2); ctx.fill();
@@ -369,12 +370,12 @@ export function drawSpot(ctx, s, showLabel) {
 }
 
 // Something's down there... a shadow rising under the bobber (size = weight hint).
-export function drawHiddenShadow(ctx, x, y, size, alpha, t) {
+export function drawHiddenShadow(ctx, x, y, size, alpha, t, heading = null) {
   ctx.save();
   ctx.globalAlpha = alpha * 0.45;
   ctx.fillStyle = C().fishShadow;
   ctx.translate(x, y + 6);
-  ctx.rotate(Math.sin(t * 1.3) * 0.4);
+  ctx.rotate(heading ?? Math.sin(t * 1.3) * 0.4);
   ctx.beginPath(); ctx.ellipse(0, 0, size / 2, size * 0.18, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.moveTo(-size * 0.45, 0); ctx.lineTo(-size * 0.7, -size * 0.15 + Math.sin(t * 8) * 3); ctx.lineTo(-size * 0.7, size * 0.15 + Math.sin(t * 8) * 3); ctx.closePath(); ctx.fill();
   ctx.restore();
@@ -436,5 +437,58 @@ export function drawCatchCard(ctx, info, w, h, appear) {
   if (info.record) tags.push('NEW RECORD');
   if (tags.length) text(ctx, tags.join(' · '), w / 2, cy + 503, { size: 26, color: C().good, weight: 900 });
   text(ctx, `#${info.count} caught`, w / 2, cy + 545, { size: 24, color: C().textMuted });
+  if (info.note) text(ctx, info.note.text, w / 2, cy + 580, { size: 22, weight: 800, color: info.note.good ? C().good : C().textMuted });
   ctx.restore();
+}
+
+// Speech bubble above someone's head.
+export function drawSpeech(ctx, x, y, str) {
+  ctx.save();
+  ctx.font = `700 18px ${CONFIG.font}`;
+  const maxW = 300;
+  const words = str.split(' ');
+  const lines = [''];
+  for (const wd of words) {
+    const tryLine = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + wd : wd;
+    if (ctx.measureText(tryLine).width > maxW && lines[lines.length - 1]) lines.push(wd);
+    else lines[lines.length - 1] = tryLine;
+  }
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24, h = lines.length * 22 + 16;
+  const bx = x - w / 2, by = y - h - 14;
+  ctx.fillStyle = 'rgba(255,255,255,.94)';
+  roundRect(ctx, bx, by, w, h, 12); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 8, by + h); ctx.lineTo(x, by + h + 12); ctx.lineTo(x + 8, by + h); ctx.fill();
+  ctx.fillStyle = '#1b2433';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, x, by + 8 + 11 + i * 22));
+  ctx.restore();
+}
+
+// A rival angler: body, rod, line + bobber, name tag, speech, landed-fish arc.
+export function drawRival(ctx, r, t) {
+  const bend = r.fighting > 0 ? 0.6 + Math.sin(t * 25) * 0.15 : 0;
+  const tip = drawPlayer(ctx, r, t, bend, { shirt: r.def.shirt, hat: r.def.hat });
+  if (r.bobber && r.state === 'fish') {
+    const bx = r.bobber.x + (r.fighting > 0 ? Math.sin(t * 13) * 8 : 0);
+    const by = r.bobber.y + (r.fighting > 0 ? Math.cos(t * 9) * 5 : 0);
+    drawLine(ctx, tip, { x: bx, y: by }, r.fighting > 0 ? 0 : 18);
+    drawBobber(ctx, bx, by, r.fighting > 0 ? 0.8 : 0);
+    if (r.fighting > 0) {
+      ctx.globalAlpha = 0.5; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      const k = (t * 1.5) % 1;
+      ctx.beginPath(); ctx.ellipse(bx, by, 12 + k * 30, (12 + k * 30) * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  // landed fish arcs out of the water to the angler
+  if (r.anim) {
+    const k = Math.min(1, r.anim.t / 0.8);
+    const x = r.anim.from.x + (r.x - r.anim.from.x) * k;
+    const y = r.anim.from.y + (r.y - 30 - r.anim.from.y) * k - Math.sin(k * Math.PI) * 90;
+    const c = r.anim.catch;
+    if (c.junk) drawJunk(ctx, c.def.junk, x, y, 30);
+    else drawFishSide(ctx, x, y, Math.min(70, 24 + c.length * 1.2), c.def.color, r.x < r.anim.from.x);
+  }
+  text(ctx, r.name, r.x, r.y + 34, { size: 16, weight: 800, stroke: 4, color: '#ffffff' });
+  if (r.say) drawSpeech(ctx, r.x, r.y - 26, r.say.text);
 }

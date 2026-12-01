@@ -18,6 +18,13 @@
 4. **Hands-on, always.** The player is always doing something: reading the water, twitching, hooking, fighting. No idle waiting.
 5. **Tunable everything.** Every number and color lives in `src/config.js` and the live tuning panel.
 
+## Home base
+
+- **The home pond is your base.** Tackle shop, low-level free fishing, and (later) a row boat for the bigger lake.
+- **The Tackle Times (newspaper)** lists upcoming tournaments: venue, rule, entry fee, prize pool, number of rivals. You pick which one to enter. (Later this could become a social-media-style feed.)
+- **Signing up starts a countdown** (prep time). Meanwhile you walk around, shop, scout and fish. Then the horn sounds and the event begins.
+- Tournaments happen at their venue. The **Pond Derby** is held at the home pond; other venues (County Lake, Cedar River, ...) need an invite + license.
+
 ## Core loops
 
 ### Moment to moment: one catch
@@ -88,14 +95,14 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 
 ## Milestones
 
-### Milestone 1: Feel + one tournament  ← NEXT
+### Milestone 1: Feel + one tournament  ✅ built Nov 30, 2026
 1. **Bite cue + harmless nibbles:** an approaching shadow and rising bubbles; nibble taps ignored; no "too early."
 2. **Fish anywhere:** open-water catch tables by depth; bubbles become unlabeled rare hot spots.
 3. **Stamina fights:** fish tire out and bounce less in rest phases, surge again, big fish last longer. All tunable per species.
 4. **One 5-minute tournament at the pond:** entry fee, rotating rule, rivals walking the lake and visibly catching fish, live leaderboard, top-3 payout, results screen.
 5. Free fishing stays available for earning entry fees.
 
-### Milestone 2: Career shell + look
+### Milestone 2: Career shell + look  ← NEXT
 - Venue map, invites + licenses, tournament calendar per venue.
 - Art pass: angled camera, polished vector style, sound.
 
@@ -118,3 +125,4 @@ Boats arrive at the higher tiers, as part of venues and tournaments.
 - Nov 30, 2026: Bite cue (shadow + bubbles) and harmless nibbles; stamina fights.
 - Nov 30, 2026: Unlocks need invite (placing) AND license (money).
 - Nov 30, 2026: Art = polished flat vector, angled top-down camera, to start.
+- Nov 30, 2026: Home pond = home base; tournaments are picked from a newspaper (The Tackle Times); sign-up starts a prep countdown; row boat later for the lake.

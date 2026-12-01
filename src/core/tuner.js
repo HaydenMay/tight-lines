@@ -4,7 +4,7 @@
 import { CONFIG } from '../config.js';
 import { audio } from './audio.js';
 
-const SECTIONS = ['tuning', 'species', 'spotTypes', 'spotTables', 'baits', 'rods', 'rarityColors', 'colors', 'audio', 'juice'];
+const SECTIONS = ['tuning', 'tournament', 'events', 'species', 'spotTypes', 'spotTables', 'baits', 'rods', 'rarityColors', 'colors', 'audio', 'juice'];
 let panel;
 
 export const tuner = {

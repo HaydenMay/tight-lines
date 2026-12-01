@@ -8,7 +8,7 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
 ## How it plays
 
 1. **Walk:** tap anywhere to walk (you stop at the water's edge). Docks let you walk over the water. Minimap top-right.
-2. **Find a spot:** bubbling patches on the water. Each type has its own catch table:
+2. **Fish anywhere.** The water's zone (shallows, weeds, deep, dock pilings) decides what lives there. **Bubbles are hot spots:** faster bites, more rare and bigger fish. They aren't labeled, so learn what's where:
    - **Shallows:** bluegill, perch, carp... and junk
    - **Weed Bed:** perch, crappie, bass, pike
    - **Dock Pilings:** crappie, bass, catfish
@@ -16,9 +16,13 @@ Built on the jam template (plain HTML/JS, no build step, portrait, phone-first).
    Spots move after a few catches (or after a while), RuneScape-style.
 3. **Cast:** drag back and release. The guide line turns **green** when you're aiming into a spot.
 4. **Wait + twitch:** tap to twitch. The lure doesn't move, but a good rhythm (about 1 per second, green ring) makes fish bite sooner. Spamming (red ring) slows things down. Lures get 2× the twitch bonus.
-5. **Bite:** small bobs are nibbles, so don't tap yet. A shadow rises under your bobber, and bigger shadows mean bigger fish. When it plunges ("!"), tap fast. A really fast tap = perfect hook.
-6. **Fight:** you don't know what's on the line. Hold to raise the green bar and keep the fish inside it.
+5. **Bite:** when a fish gets interested, its **shadow swims in and bubbles rise**: stop twitching. Nibbles are harmless (tapping does nothing). When it plunges ("!"), tap fast. A really fast tap = perfect hook. Bigger shadow = bigger fish.
+6. **Fight:** you don't know what's on the line. Hold to raise the green bar and keep the fish inside it. Fish have **stamina**: they tire out and calm down (reel faster then), then surge again. Big fish last longer.
 7. **Catch card:** species, rarity, length + weight. **SELL** it, or for small fish **USE AS BAIT**: live bait is the best way to catch big predators and Old Whiskers.
+
+## Tournaments (PAPER button)
+
+Open **The Tackle Times** to see upcoming tournaments. Enter the **Pond Derby** ($20): after a 1-minute prep countdown, you get 5 minutes against rival anglers who fish the lake with you. The rule changes every edition (Big Fish, Bag of 5, Species Hunt, Numbers Game). The live leaderboard shows the standings, and the top 3 split the prize pool. Rivals' chatter has hints. Other venues unlock with an invite (3 top-3 finishes) plus a license (coming soon).
 
 ## Bait & Tackle (the hut by the main dock)
 

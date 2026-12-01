@@ -9,21 +9,22 @@ import { input } from '../core/input.js';
 import { audio } from '../core/audio.js';
 import { juice, ease } from '../core/juice.js';
 import { text, button, hit, drawButton, roundRect } from '../core/ui.js';
-import { WORLD, START, SHOP, lerp, clamp, rand, randInt, walkable, inWater, isFishableWater } from '../fishing/lake.js';
+import { WORLD, START, SHOP, lerp, clamp, rand, randInt, walkable, inWater, isFishableWater, zoneAt } from '../fishing/lake.js';
 import { Spots } from '../fishing/spots.js';
 import { rollCatch } from '../fishing/loot.js';
 import { inv } from '../fishing/inventory.js';
 import { Fight } from '../fishing/fight.js';
+import { Tournament, career, counts, scoreOf, fmtScore, ruleText } from '../fishing/tournament.js';
 import {
   drawTerrain, drawWaterGlints, drawLilies, drawReeds, drawDocks, drawTrees, drawPlayer, drawMinimap,
-  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop,
+  drawLine, drawBobber, drawFightBar, drawCatchCard, drawSpot, drawHiddenShadow, drawShop, drawRival,
 } from '../fishing/draw.js';
 
 const T = () => CONFIG.tuning;
 const B = () => CONFIG.tuning.bite;
 const haptic = (ms) => { if (T().haptics >= 0.5) try { navigator.vibrate?.(ms); } catch { /* iOS */ } };
 
-let state, t, spots, ripples, lure, cast, press, fight, reveal, reelTick, player, cam, ui, shopRows, scroll;
+let state, t, spots, ripples, lure, cast, press, fight, reveal, reelTick, player, cam, ui, shopRows, scroll, tourney, results, paperRows;
 
 // ---- coordinate helpers (world <-> screen) ----
 const toWorld = (p) => ({ x: p.x + cam.x - screen.width / 2, y: p.y + cam.y - screen.height / 2 });
@@ -53,18 +54,22 @@ function backToExplore() { state = 'explore'; lure.inWater = false; lure.phase =
 function resetWait(mult = 1) {
   lure.phase = 'waiting';
   lure.catch = null;
-  lure.wait = rand(B().waitMin, B().waitMax) * inv.baitDef().waitMult * mult;
+  const W = T().water;
+  const where = lure.spot && !lure.spot.dying ? W.hotWaitMult : W.openWaitMult;
+  lure.wait = rand(B().waitMin, B().waitMax) * inv.baitDef().waitMult * where * mult;
 }
 
 export const gameScene = {
   enter() {
     t = 0;
     inv.load();
+    career.load();
+    tourney = null; results = null;
     spots = new Spots();
     ripples = [];
     player = { x: START.x, y: START.y, facing: -Math.PI / 2, walking: false, target: null };
     cam = { x: player.x, y: player.y - 200 };
-    lure = { x: 0, y: 0, inWater: false, dip: 0, lastTwitch: 0, phase: 'idle', spot: null, catch: null, wait: 0, emptyT: 0 };
+    lure = { x: 0, y: 0, inWater: false, dip: 0, lastTwitch: 0, phase: 'idle', spot: null, zone: 'shallows', catch: null, wait: 0 };
     cast = null; press = null; fight = null; reveal = null; reelTick = 0;
     state = 'explore';
     layoutUI();
@@ -86,6 +91,10 @@ export const gameScene = {
     else if (state === 'reveal') updateReveal(dt);
     else if (state === 'shop') updateShop();
     else if (state === 'journal') updateJournal();
+    else if (state === 'paper') updatePaper();
+    else if (state === 'results') updateResults();
+
+    if (tourney) updateTournament(dt);
 
     // camera: follow you, lean toward the lure while fishing
     const { width: w, height: h } = screen;
@@ -107,12 +116,30 @@ export const gameScene = {
     drawTerrain(ctx);
     drawWaterGlints(ctx, t);
     drawLilies(ctx);
-    for (const s of spots.list) drawSpot(ctx, s, Math.hypot(s.x - player.x, s.y - player.y) < T().spots.labelRange);
+    for (const s of spots.list) drawSpot(ctx, s, false);
 
-    // something under the bobber...
-    if (lure.inWater && lure.catch && (lure.phase === 'nibble' || lure.phase === 'bite')) {
+    // something under the bobber... (the cue to stop twitching)
+    if (lure.inWater && lure.catch && ['approach', 'nibble', 'bite'].includes(lure.phase)) {
       const size = lure.catch.junk ? 26 : Math.min(140, 22 + lure.catch.length * 1.7);
-      drawHiddenShadow(ctx, lure.x, lure.y, size, lure.phase === 'bite' ? 1 : 0.6, t);
+      if (lure.phase === 'approach') {
+        const k = 1 - Math.max(0, lure.timer) / lure.approachTotal;   // 0 -> 1 as it arrives
+        const e = 1 - (1 - k) * (1 - k);
+        const sx = lure.x + Math.cos(lure.approachAngle) * B().approachDist * (1 - e);
+        const sy = lure.y + Math.sin(lure.approachAngle) * B().approachDist * (1 - e) * 0.7;
+        drawHiddenShadow(ctx, sx, sy, size, 0.25 + 0.4 * k, t, lure.approachAngle + Math.PI);
+      } else {
+        drawHiddenShadow(ctx, lure.x, lure.y, size, lure.phase === 'bite' ? 1 : 0.65, t);
+      }
+      // bubbles rising at the bobber
+      for (let i = 0; i < 6; i++) {
+        const ph = (t * 1.4 + i / 6) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.8;
+        ctx.fillStyle = CONFIG.colors.spotBubble;
+        ctx.beginPath();
+        ctx.arc(lure.x + Math.sin(i * 2.3 + t) * 16, lure.y + 8 - ph * 26, 2 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
     if (state === 'fight' && lure.catch) {
       const size = lure.catch.junk ? 26 : Math.min(140, 22 + lure.catch.length * 1.7);
@@ -131,6 +158,7 @@ export const gameScene = {
     drawShop(ctx);
 
     const bend = state === 'fight' ? 0.6 + Math.sin(t * 25) * 0.15 : 0;
+    if (tourney) for (const r of tourney.rivals.list) drawRival(ctx, r, t);
     const tip = drawPlayer(ctx, player, t, bend);
 
     if (state === 'casting') {
@@ -179,17 +207,20 @@ export const gameScene = {
     // ---------- HUD ----------
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
     text(ctx, inv.rodDef().name, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4 });
-    if (!['fight', 'reveal', 'shop', 'journal'].includes(state)) {
+    const overlay = ['shop', 'journal', 'paper', 'results'].includes(state);
+    const competing = tourney && (tourney.phase === 'live' || tourney.phase === 'overtime');
+    if (!overlay && !['fight', 'reveal'].includes(state) && !competing) {
       const mw = T().player.minimapWidth;
       drawMinimap(ctx, w - mw - 16, 96, mw, player, lure, view, spots.list);
     }
+    if (tourney && !overlay) drawTourneyHUD(ctx, competing && state !== 'fight');
 
     const hint = {
       explore: press?.aiming
         ? (!landingPoint()?.valid ? "Can't cast there" : spots.find(landingPoint().x, landingPoint().y) ? 'Release to cast into the spot' : 'Aim for the bubbles')
         : 'Tap to walk · drag back and release to cast',
-      waiting: lure.phase === 'bite' ? 'TAP NOW!' : lure.phase === 'nibble' ? 'Wait for it...'
-        : !lure.spot && lure.emptyT > B().emptyHintAfter ? 'Nothing biting here. Cast into the bubbles.'
+      waiting: lure.phase === 'bite' ? 'TAP NOW!' : lure.phase === 'nibble' ? 'Nibbling... wait for the bite'
+        : lure.phase === 'approach' ? 'Something is coming... stop twitching'
         : 'Tap to twitch · wait for the bite',
       fight: 'HOLD to raise the green bar · keep the fish in it',
     }[state];
@@ -197,6 +228,7 @@ export const gameScene = {
 
     if (state === 'explore') {
       drawButton(ctx, ui.bait);
+      drawButton(ctx, ui.paper);
       drawButton(ctx, ui.journal);
       if (nearShop()) drawButton(ctx, ui.shop);
     }
@@ -214,6 +246,8 @@ export const gameScene = {
     }
     if (state === 'shop') drawShopUI(ctx);
     if (state === 'journal') drawJournal(ctx);
+    if (state === 'paper') drawPaper(ctx);
+    if (state === 'results') drawResults(ctx);
   },
 };
 
@@ -221,8 +255,10 @@ export const gameScene = {
 function layoutUI() {
   const { width: w, height: h } = screen;
   ui = {
-    bait: button(16, h - 200, 380, 76, `BAIT: ${baitLabel()}`, { fontSize: 26 }),
-    journal: button(w - 16 - 270, h - 200, 270, 76, `JOURNAL ${Object.keys(inv.journal).length}/${Object.keys(CONFIG.species).length}`, { fontSize: 26 }),
+    bait: button(16, h - 200, 300, 76, `BAIT: ${baitLabel()}`, { fontSize: 24 }),
+    paper: button(328, h - 200, 150, 76, 'PAPER', { fontSize: 24, stroke: CONFIG.colors.accent }),
+    journal: button(490, h - 200, w - 506, 76, `JOURNAL ${Object.keys(inv.journal).length}/${Object.keys(CONFIG.species).length}`, { fontSize: 22 }),
+    resultsOk: button(w / 2 - 150, h - 220, 300, 84, 'CONTINUE', { stroke: CONFIG.colors.good }),
     shop: button(w / 2 - 150, h - 300, 300, 80, 'ENTER SHOP', { fill: CONFIG.colors.shopRoof, stroke: CONFIG.colors.accent }),
     reel: button(w / 2 - 120, h - 200, 240, 80, 'REEL IN'),
     close: button(w - 60 - 120, 150, 120, 64, 'CLOSE', { fontSize: 24 }),
@@ -257,6 +293,7 @@ function updateExplore(dt) {
   if (input.tapped) {
     if (hit(ui.bait, input.tapped)) { input.consumeTap(); inv.cycleBait(); audio.play('click'); return; }
     if (hit(ui.journal, input.tapped)) { input.consumeTap(); state = 'journal'; audio.play('click'); return; }
+    if (hit(ui.paper, input.tapped)) { input.consumeTap(); state = 'paper'; audio.play('click'); return; }
     if (nearShop() && hit(ui.shop, input.tapped)) { input.consumeTap(); openShop(); return; }
   }
   if (input.tapped) press = { sx: input.tapped.x, sy: input.tapped.y, x: input.tapped.x, y: input.tapped.y, aiming: false };
@@ -307,12 +344,11 @@ function updateCasting(dt) {
   if (cast.t >= 1) {
     lure.x = cast.to.x; lure.y = cast.to.y; lure.inWater = true; lure.lastTwitch = t; lure.dip = 0.6;
     lure.spot = spots.find(lure.x, lure.y);
-    lure.emptyT = 0;
+    lure.zone = zoneAt(lure.x, lure.y);
     resetWait();
     ripple(lure.x, lure.y, 70, 1);
     fx.burst(lure, { color: '#d8f3ff', count: 10, speed: 200, size: 4 });
     audio.play({ wave: 'sine', freq: 300, freqEnd: 90, dur: 0.18, vol: 0.45 });
-    if (!lure.spot) fx.text({ x: lure.x, y: lure.y - 40 }, 'No fish here', CONFIG.colors.textMuted, 26);
     state = 'waiting';
   }
 }
@@ -321,15 +357,22 @@ function updateWaiting(dt) {
   // ---- what's happening under the water ----
   if (lure.spot?.dying) lure.spot = null;
   if (lure.phase === 'waiting') {
-    if (lure.spot) {
-      lure.wait -= dt;
-      if (lure.wait <= 0) {
-        lure.catch = rollCatch(lure.spot.type, inv.current, inv.rod);
-        lure.phase = 'nibble';
-        lure.nibblesLeft = lure.catch.junk ? randInt(0, 1) : randInt(B().nibblesMin, B().nibblesMax);
-        lure.timer = rand(B().nibbleGapMin, B().nibbleGapMax);
-      }
-    } else lure.emptyT += dt;
+    lure.wait -= dt;
+    if (lure.wait <= 0) {
+      // something noticed the bait: it swims in (visible shadow + bubbles)
+      lure.catch = rollCatch(lure.zone, inv.current, inv.rod, !!lure.spot);
+      lure.phase = 'approach';
+      lure.approachTotal = rand(B().approachMin, B().approachMax);
+      lure.timer = lure.approachTotal;
+      lure.approachAngle = rand(0, Math.PI * 2);
+    }
+  } else if (lure.phase === 'approach') {
+    lure.timer -= dt;
+    if (lure.timer <= 0) {
+      lure.phase = 'nibble';
+      lure.nibblesLeft = lure.catch.junk ? randInt(0, 1) : randInt(B().nibblesMin, B().nibblesMax);
+      lure.timer = rand(B().nibbleGapMin, B().nibbleGapMax);
+    }
   } else if (lure.phase === 'nibble') {
     lure.timer -= dt;
     if (lure.timer <= 0) {
@@ -373,12 +416,8 @@ function updateWaiting(dt) {
     audio.play('powerup'); haptic(40);
     return;
   }
-  if (lure.phase === 'nibble') {
-    fx.text({ x: lure.x, y: lure.y - 40 }, 'Too early!', CONFIG.colors.danger, 34);
-    audio.play('miss');
-    resetWait(0.7);
-    return;
-  }
+  // a fish is coming in or nibbling: taps are harmless, just wait for the bite
+  if (lure.phase === 'approach' || lure.phase === 'nibble') return;
 
   // twitch: no pull-in, it just makes things bite sooner
   const interval = t - lure.lastTwitch;
@@ -428,8 +467,16 @@ function landCatch() {
   const rec = inv.record(c.key, c.weight, c.length);
   if (lure.spot) spots.deplete(lure.spot);
   const value = c.junk ? d.value : Math.max(1, Math.round(d.value * (1 + c.weight)));
+  let note = null;
+  if (tourney && (tourney.live || tourney.phase === 'overtime')) {
+    tourney.addMine(c);
+    const ok = counts(c, tourney.ed);
+    note = ok ? { text: `Counts! Your ${ruleText(tourney.ed).name} score: ${fmtScore(scoreOf(tourney.mine, tourney.ed), tourney.ed)}`, good: true }
+      : { text: "Doesn't count for this tournament", good: false };
+  }
   reveal = {
     info: {
+      note,
       key: c.key, name: d.name, color: d.color, rarity: d.rarity, junk: d.junk || null,
       weight: c.weight, length: c.length, weightPct: c.weightPct,
       trophy: !c.junk && c.weightPct >= T().economy.trophyPercent, record: !c.junk && rec.record,
@@ -608,7 +655,172 @@ window.__pond = {
   get spots() { return spots.list; },
   get reveal() { return reveal; },
   get ui() { return ui; },
+  get tourney() { return tourney; },
+  career,
   inv,
   toScreen: (p) => toScreen(p),
   shop: SHOP,
 };
+
+
+// ================= TOURNAMENTS =================
+const mmss = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.floor(Math.max(0, sec) % 60)).padStart(2, '0')}`;
+
+function updateTournament(dt) {
+  if (tourney.phase === 'done') return;
+  tourney.rivals.update(dt, {
+    live: tourney.live || tourney.phase === 'overtime',
+    player, lure, spots,
+    onCatch: (r, c) => {
+      const s = toScreen({ x: r.x, y: r.y - 40 });
+      const ok = counts(c, tourney.ed);
+      juice.floatText(s.x, s.y, c.junk ? c.def.name : `${c.weight.toFixed(2)} lb`, ok ? r.def.shirt : CONFIG.colors.textMuted, 26);
+      if (ok) tourney.headline(`${r.name} landed a ${c.weight.toFixed(2)} lb ${c.def.name}!`);
+    },
+  });
+  const busy = state === 'fight' || state === 'casting' || (state === 'waiting' && lure.phase === 'bite');
+  const ev = tourney.update(dt, busy);
+  if (ev === 'start') {
+    fx.screenText('GO!', CONFIG.colors.good, 90);
+    tourney.headline(`${tourney.ev.name} is underway! ${ruleText(tourney.ed).name}.`);
+    audio.play({ wave: 'sawtooth', freq: 220, freqEnd: 220, dur: 0.9, vol: 0.35 });
+    haptic(120);
+  } else if (ev === 'timeup') {
+    if (state === 'waiting') backToExplore();
+    if (['shop', 'journal', 'paper'].includes(state)) state = 'explore';
+    if (state === 'reveal') { reveal = null; backToExplore(); }
+    results = tourney.finish();
+    state = 'results';
+    audio.play({ wave: 'sawtooth', freq: 220, freqEnd: 160, dur: 1.1, vol: 0.35 });
+    audio.play(results.place <= 3 && results.score > 0 ? 'win' : 'lose');
+  }
+}
+
+function drawTourneyHUD(ctx, showBoard) {
+  const { width: w } = screen;
+  const tr = ruleText(tourney.ed);
+  // banner / timer
+  if (tourney.phase === 'countdown') {
+    text(ctx, `${tourney.ev.name} starts in ${mmss(tourney.timer)}`, w / 2, 148, { size: 26, weight: 900, stroke: 6, color: CONFIG.colors.accent });
+    text(ctx, `${tr.name}: ${tr.desc}`, w / 2, 182, { size: 19, weight: 700, stroke: 4 });
+  } else {
+    const low = tourney.timer < 30 && tourney.phase === 'live';
+    text(ctx, tourney.phase === 'overtime' ? 'FINAL FISH!' : mmss(tourney.timer), w / 2, 46, { size: 48, weight: 900, stroke: 7, color: low ? CONFIG.colors.danger : CONFIG.colors.text });
+    text(ctx, tr.name, w / 2, 86, { size: 20, weight: 800, stroke: 4, color: CONFIG.colors.accent });
+  }
+  // headlines
+  tourney.ticker.forEach((tk, i) => text(ctx, tk.text, w / 2, (tourney.phase === 'countdown' ? 216 : 120) + i * 30, { size: 20, weight: 800, stroke: 5, alpha: Math.min(1, tk.t) }));
+  // leaderboard
+  if (!showBoard) return;
+  const rows = tourney.board();
+  const bw = 318, x = w - bw - 14, y = 96;
+  ctx.globalAlpha = 0.82; ctx.fillStyle = CONFIG.colors.card;
+  roundRect(ctx, x, y, bw, 22 + rows.length * 34, 14); ctx.fill(); ctx.globalAlpha = 1;
+  rows.forEach((r, i) => {
+    const ry = y + 28 + i * 34;
+    ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(x + 20, ry, 8, 0, Math.PI * 2); ctx.fill();
+    text(ctx, `${i + 1}. ${r.name}`, x + 36, ry, { size: 19, weight: r.you ? 900 : 700, align: 'left', color: r.you ? CONFIG.colors.accent : CONFIG.colors.text });
+    text(ctx, fmtScore(r.score, tourney.ed), x + bw - 14, ry, { size: 18, weight: 800, align: 'right', color: r.you ? CONFIG.colors.accent : CONFIG.colors.textMuted });
+  });
+}
+
+// ---- newspaper ----
+function buildPaperRows() {
+  const { width: w } = screen;
+  let y = 330;
+  return Object.entries(CONFIG.events).map(([key, ev]) => {
+    const l = career.listings[key];
+    let label, enabled = false, why = '';
+    if (ev.locked) {
+      label = 'LOCKED';
+      why = career.inviteEarned() ? 'Invite earned! License coming soon.' : `Invite: ${career.stats.podiums}/${CONFIG.tournament.podiumsForInvite} top-3 finishes + license`;
+    } else if (tourney && tourney.key === key) label = tourney.phase === 'countdown' ? 'SIGNED UP' : 'IN PROGRESS';
+    else if (tourney) { label = 'BUSY'; why = 'Finish your current tournament first'; }
+    else { label = `ENTER $${ev.fee}`; enabled = true; if (inv.money < ev.fee) why = `You need $${ev.fee}. Free fish and sell to earn it.`; }
+    const row = { key, ev, l, y, why, enabled, btn: button(w - 64 - 210, y + 150, 210, 70, label, { fontSize: 24, fill: '#2b2418', stroke: enabled && inv.money >= ev.fee ? '#2f7d3a' : '#8a7c66', color: '#f3ead7' }) };
+    y += 270;
+    return row;
+  });
+}
+
+function updatePaper() {
+  paperRows = buildPaperRows();
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  if (hit(ui.close, tap)) { state = 'explore'; audio.play('click'); return; }
+  for (const r of paperRows) {
+    if (!hit(r.btn, tap)) continue;
+    if (!r.enabled) { audio.play('miss', { volume: 0.5 }); return; }
+    if (inv.money < r.ev.fee) { fx.screenText(`Need $${r.ev.fee} to enter`, CONFIG.colors.danger, 32); audio.play('miss'); return; }
+    tourney = new Tournament(r.key);
+    state = 'explore';
+    fx.screenText(`Signed up! Starts in ${mmss(tourney.timer)}`, CONFIG.colors.good, 34);
+    tourney.headline('Rivals are arriving. Scout the water!');
+    audio.play('powerup');
+    return;
+  }
+}
+
+function drawPaper(ctx) {
+  const { width: w, height: h } = screen;
+  paperRows = paperRows || buildPaperRows();
+  ctx.globalAlpha = 0.6; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#f3ead7';
+  roundRect(ctx, 30, 120, w - 60, h - 200, 10); ctx.fill();
+  const ink = '#2b2418';
+  text(ctx, 'THE TACKLE TIMES', 60, 194, { size: 40, weight: 900, color: ink, align: 'left' });
+  ctx.fillStyle = ink; ctx.fillRect(56, 232, w - 112, 3); ctx.fillRect(56, 240, w - 112, 1);
+  text(ctx, `Upcoming tournaments  ·  Career: ${career.stats.wins} wins, ${career.stats.podiums} podiums`, w / 2, 270, { size: 19, weight: 700, color: ink });
+  drawButton(ctx, { ...ui.close, fill: ink, stroke: ink, color: '#f3ead7' });
+  for (const r of paperRows) {
+    const tr = ruleText(r.l);
+    const dim = r.ev.locked ? 0.45 : 1;
+    text(ctx, r.ev.name.toUpperCase(), 64, r.y + 10, { size: 32, weight: 900, align: 'left', color: ink, alpha: dim });
+    text(ctx, `${r.ev.venueName}${r.ev.venue === 'home' ? ' (your home pond)' : ''}`, 64, r.y + 48, { size: 20, weight: 700, align: 'left', color: ink, alpha: dim * 0.8 });
+    text(ctx, `${tr.name}: ${tr.desc}`, 64, r.y + 82, { size: 20, weight: 800, align: 'left', color: '#7a3b1e', alpha: dim });
+    text(ctx, `Entry $${r.ev.fee} · Prize pool $${career.pool(r.key)} · ${r.l.rivals} rivals · ${Math.round(r.ev.duration / 60)} min`, 64, r.y + 114, { size: 19, weight: 700, align: 'left', color: ink, alpha: dim });
+    if (r.why) text(ctx, r.why, 64, r.y + 185, { size: 16, weight: 700, align: 'left', color: '#7a3b1e', alpha: 0.9 });
+    drawButton(ctx, r.btn);
+    ctx.fillStyle = ink; ctx.globalAlpha = 0.25; ctx.fillRect(56, r.y + 240, w - 112, 2); ctx.globalAlpha = 1;
+  }
+}
+
+// ---- results ----
+function updateResults() {
+  if (input.tapped && hit(ui.resultsOk, input.tapped)) {
+    input.consumeTap();
+    tourney = null; results = null;
+    paperRows = null;
+    state = 'explore';
+    audio.play('click');
+  } else if (input.tapped) input.consumeTap();
+}
+
+function drawResults(ctx) {
+  const { width: w, height: h } = screen;
+  ctx.globalAlpha = 0.65; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  ctx.fillStyle = CONFIG.colors.card;
+  roundRect(ctx, 30, 120, w - 60, h - 200, 26); ctx.fill();
+  const won = results.place === 1 && results.score > 0, podium = results.place <= 3 && results.score > 0;
+  ctx.strokeStyle = won ? CONFIG.colors.accent : podium ? CONFIG.colors.good : CONFIG.colors.accent2; ctx.lineWidth = 5; ctx.stroke();
+  const ord = ['1st', '2nd', '3rd'][results.place - 1] || `${results.place}th`;
+  text(ctx, `${tourney.ev.name.toUpperCase()} RESULTS`, w / 2, 190, { size: 32, weight: 900, stroke: 5 });
+  text(ctx, ruleText(tourney.ed).name, w / 2, 230, { size: 22, weight: 800, color: CONFIG.colors.accent });
+  text(ctx, won ? 'YOU WON!' : podium ? `You finished ${ord}!` : `You finished ${ord}`, w / 2, 300, { size: 54, weight: 900, stroke: 7, color: won ? CONFIG.colors.accent : podium ? CONFIG.colors.good : CONFIG.colors.text });
+  let y = 390;
+  results.rows.forEach((r, i) => {
+    if (r.you) { ctx.fillStyle = 'rgba(255,207,74,.15)'; roundRect(ctx, 54, y - 26, w - 108, 52, 10); ctx.fill(); }
+    text(ctx, `${i + 1}`, 80, y, { size: 26, weight: 900, color: i < 3 ? CONFIG.colors.accent : CONFIG.colors.textMuted });
+    ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(118, y, 10, 0, Math.PI * 2); ctx.fill();
+    text(ctx, r.name, 140, y, { size: 24, weight: r.you ? 900 : 700, align: 'left' });
+    text(ctx, fmtScore(r.score, tourney.ed), w - 220, y, { size: 22, weight: 800, align: 'right', color: CONFIG.colors.textMuted });
+    text(ctx, r.prize ? `+$${r.prize}` : '', w - 76, y, { size: 22, weight: 900, align: 'right', color: CONFIG.colors.good });
+    y += 60;
+  });
+  y += 20;
+  text(ctx, results.prize ? `You won $${results.prize} (entry was $${tourney.ev.fee})` : `No prize this time (entry was $${tourney.ev.fee})`, w / 2, y, { size: 24, weight: 800, color: results.prize ? CONFIG.colors.good : CONFIG.colors.textMuted });
+  const need = CONFIG.tournament.podiumsForInvite;
+  text(ctx, career.inviteEarned() ? 'County Lake invite earned!' : `Top-3 finishes: ${career.stats.podiums}/${need} toward the County Lake invite`, w / 2, y + 44, { size: 20, weight: 700, color: CONFIG.colors.textMuted });
+  drawButton(ctx, ui.resultsOk);
+}

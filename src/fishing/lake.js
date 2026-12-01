@@ -200,3 +200,30 @@ export const SHOP = (() => {
   for (let i = 0; i < 40 && (inWater(x, y) || inWater(x + w, y) || inWater(x, y + h) || inWater(x + w, y + h)); i++) y += 20;
   return { x, y, w, h, door: { x: x + w / 2, y: y + h + 10 } };
 })();
+
+// Which catch table applies at a water point.
+export function zoneAt(x, y) {
+  const W = CONFIG.tuning.water;
+  if (DOCK_ENDS.some((e) => Math.hypot(e.x - x, e.y - y) < W.pilingsRange)) return 'pilings';
+  const d = depthAt(x, y);
+  if (d < W.shallowBelow) return 'shallows';
+  if (d > W.deepAbove) return 'deep';
+  return 'weeds';
+}
+
+// Standing points around the shoreline (for rival anglers), in ring order.
+export const SHORE_RING = (() => {
+  const pts = [];
+  const N = 72;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    let x = CENTER.x, y = CENTER.y;
+    while (inWater(x, y)) { x += dx * 4; y += dy * 4; }
+    x += dx * 30; y += dy * 30;
+    if (!walkable(x, y) || onDock(x, y)) continue;
+    if (x > SHOP.x - 40 && x < SHOP.x + SHOP.w + 40 && y > SHOP.y - 40 && y < SHOP.y + SHOP.h + 40) continue;
+    pts.push({ x, y, facing: Math.atan2(-dy, -dx) });
+  }
+  return pts;
+})();
