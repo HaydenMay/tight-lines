@@ -1,0 +1,44 @@
+<!doctype html><html><body style="margin:0;background:#111">
+<canvas id="c" width="1260" height="1000" style="width:630px;height:500px"></canvas>
+<script type="module">
+import { CONFIG } from '../src/config.js';
+import { drawLodgeArt } from '../src/fishing/lodgeArt.js';
+import { drawFishSide } from '../src/fishing/draw.js';
+const c = document.getElementById('c'), ctx = c.getContext('2d'); ctx.scale(2, 2);
+const W = 630, H = 500, t = 2.2;
+// golden-hour sky
+const sky = ctx.createLinearGradient(0, 0, 0, 175); sky.addColorStop(0, '#ff9a6b'); sky.addColorStop(1, '#ffe0a8');
+ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 175);
+ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(520, 120, 34, 0, Math.PI * 2); ctx.fill();   // sun
+// lake
+const lake = ctx.createLinearGradient(0, 165, 0, 290); lake.addColorStop(0, '#5aa8c8'); lake.addColorStop(1, '#3e86ad');
+ctx.fillStyle = lake; ctx.fillRect(0, 165, W, 125);
+ctx.fillStyle = 'rgba(255,230,170,.55)'; for (let i = 0; i < 8; i++) ctx.fillRect(470 + Math.sin(i * 2) * 22, 172 + i * 12, 100 - i * 9, 3);
+ctx.fillStyle = 'rgba(255,255,255,.3)'; for (let i = 0; i < 14; i++) ctx.fillRect((i * 97) % W, 185 + (i % 4) * 24, 38, 3);
+// grass + shoreline
+ctx.fillStyle = '#86c95f'; ctx.beginPath(); ctx.moveTo(0, 300); ctx.quadraticCurveTo(200, 270, 380, 282); ctx.quadraticCurveTo(520, 290, W, 270); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 300); ctx.quadraticCurveTo(200, 270, 380, 282); ctx.quadraticCurveTo(520, 290, W, 270); ctx.stroke();
+ctx.fillStyle = 'rgba(255,255,255,.07)'; for (let k = 0; k < 40; k++) { ctx.beginPath(); ctx.ellipse((k * 97) % W, 310 + ((k * 53) % 190), 14, 5, 0, 0, Math.PI * 2); ctx.fill(); }
+// the lodge (fully restored)
+ctx.save(); ctx.translate(262, 232); ctx.scale(0.74, 0.74);
+drawLodgeArt(ctx, 0, 0, { tackle: CONFIG.lodge.rooms.tackle.styles[0], boathouse: true, aquarium: true, cafe: true, notes: 3 }, t);
+ctx.restore();
+// leaping bass with splash + line
+const fx = 168, fy = 178, L = 200, rot = -0.5;
+ctx.save(); ctx.globalAlpha = 0.8; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+ctx.beginPath(); ctx.ellipse(130, 240, 66, 12, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(130, 240, 92, 17, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+ctx.fillStyle = '#ffffff';
+for (const [dx, dy, r] of [[-60, -20, 6], [-40, -40, 5], [-75, -50, 4], [30, -12, 5], [55, -36, 4], [-20, -60, 3], [70, -10, 3]]) { ctx.beginPath(); ctx.arc(130 + dx, 234 + dy, r, 0, Math.PI * 2); ctx.fill(); }
+ctx.save(); ctx.translate(fx, fy); ctx.rotate(rot); drawFishSide(ctx, 0, 0, L, CONFIG.species.bass.color, false, 'bass'); ctx.restore();
+const mx = fx + Math.cos(rot) * L * 0.47, my = fy + Math.sin(rot) * L * 0.47;
+ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx, my); ctx.quadraticCurveTo(450, 175, 640, 150); ctx.stroke();
+// title
+function title(str, x, y, size, fill) {
+  ctx.font = `900 ${size}px "Fira Sans Black", "Fira Sans", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#3b2a1c'; ctx.strokeText(str, x, y);
+  ctx.fillStyle = fill; ctx.fillText(str, x, y);
+}
+title('TIGHT LINES', 330, 62, 84, '#fff4dc');
+title('A cozy fishing game', 330, 122, 28, '#ffd35c');
+window.done = true;
+</script></body></html>

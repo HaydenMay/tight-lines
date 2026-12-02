@@ -145,6 +145,7 @@ export function makeOrder(avoid = [], avoidWho = [], opts = {}) {
   let item, valueEach;
   let groups = Object.entries(L().groups).filter(([, g]) => g.keys.some((k) => pool[k]));
   if (lk.group) groups = groups.filter(([gk]) => gk === lk.group);
+  else groups = groups.filter(([gk]) => !avoid.includes(`g:${gk}`));
   if ((lk.group || Math.random() < 0.25) && groups.length) {
     const [gk, g] = pick(groups);
     const members = g.keys.filter((k) => pool[k]);
@@ -175,7 +176,7 @@ export function fillBoard() {
   board.length = slots;
   for (let i = 0; i < board.length; i++) {
     if (!board[i].order && board[i].wait <= 0) {
-      const avoid = board.filter((s) => s.order).map((s) => s.order.items[0].key).filter(Boolean);
+      const avoid = board.filter((s) => s.order).map((s) => s.order.items[0].key || `g:${s.order.items[0].group}`);
       const o = makeOrder(avoid, board.filter((s) => s.order).map((s) => s.order.who));
       if (o) board[i] = { order: o };
     }

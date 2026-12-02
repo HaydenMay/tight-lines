@@ -26,6 +26,7 @@ const T = () => CONFIG.tuning;
 const B = () => CONFIG.tuning.bite;
 const haptic = (ms) => { if (T().haptics >= 0.5) try { navigator.vibrate?.(ms); } catch { /* iOS */ } };
 
+let endT = 0;
 let lodgeTab = 'rooms', styleRoom = null, lodgeRows = null, pendingToast = null, guestIdx = -1;
 let state, t, spots, ripples, lure, cast, press, fight, reveal, reelTick, player, cam, ui, shopRows, scroll, tourney, results, paperRows, boatRented, mapRows;
 
@@ -156,6 +157,7 @@ export const gameScene = {
     else if (state === 'letter') updateLetter();
     else if (state === 'guest') updateGuest();
     else if (state === 'aquarium') updateAquarium();
+    else if (state === 'ending') updateEnding(dt);
     else if (state === 'journal') updateJournal();
     else if (state === 'paper') updatePaper();
     else if (state === 'map') updateMap();
@@ -289,7 +291,7 @@ export const gameScene = {
     // ---------- HUD ----------
     text(ctx, `$${inv.money}`, 28, 50, { size: 40, weight: 900, align: 'left', color: CONFIG.colors.accent, stroke: 6 });
     text(ctx, `${inv.rodDef().name} · ${VENUE.name}${player.boat ? ' · in boat' : ''}`, 28, 92, { size: 20, weight: 700, align: 'left', color: CONFIG.colors.textMuted, stroke: 4, maxWidth: tourney ? w / 2 - 110 : w - 220 });
-    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter', 'guest', 'aquarium'].includes(state);
+    const overlay = ['shop', 'journal', 'paper', 'results', 'map', 'lodge', 'style', 'letter', 'guest', 'aquarium', 'ending'].includes(state);
     const goal = !tourney && state === 'explore' ? goalText() : null;
     if (player.boat && hasGear('finder') && (state === 'explore' || state === 'waiting')) drawFinder(ctx);
     if (goal) text(ctx, goal, 28, 124, { size: 19, weight: 800, align: 'left', color: CONFIG.colors.accent2, stroke: 4, maxWidth: w - T().player.minimapWidth - 60 });
@@ -339,6 +341,7 @@ export const gameScene = {
     if (state === 'letter') drawLetter(ctx);
     if (state === 'guest') drawGuest(ctx);
     if (state === 'aquarium') drawAquarium(ctx);
+    if (state === 'ending') drawEnding(ctx);
     if (state === 'journal') drawJournal(ctx);
     if (state === 'paper') drawPaper(ctx);
     if (state === 'map') drawMap(ctx);
@@ -891,7 +894,7 @@ function lodgeAction(tap) {
       audio.play('fanfare'); juice.flash(CONFIG.colors.good, 0.25); juice.shake(8);
       const msg = `${r.def.name} ${first ? 'restored' : 'upgraded'}! New: ${r.lv.unlocks}`;
       if (first && r.def.styles) { styleRoom = r.key; state = 'style'; pendingToast = msg; }
-      else fx.screenText(msg, CONFIG.colors.good, 26);
+      else { fx.screenText(msg, CONFIG.colors.good, 26); maybeEnding(); }
       return;
     }
     if (r.kind === 'order') {
@@ -994,6 +997,7 @@ function updateStyle() {
     pendingToast = null;
     audio.play('pickup');
     state = 'lodge';
+    maybeEnding();
     return;
   }
 }
@@ -1172,6 +1176,81 @@ function drawFinder(ctx) {
   ctx.strokeStyle = '#5fd3c4'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 36, cy + Math.sin(a) * 36); ctx.stroke();
   for (let i = 0; i < 3; i++) { const fa = i * 2.1 + 0.5, fr = 14 + i * 8; ctx.globalAlpha = 0.4 + 0.6 * Math.max(0, Math.cos(a - fa)); ctx.fillStyle = '#ffe48a'; ctx.beginPath(); ctx.arc(cx + Math.cos(fa) * fr, cy + Math.sin(fa) * fr, 3, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
+}
+
+// ---------------- the ending: every room restored ----------------
+const allRestored = () => Object.keys(CONFIG.lodge.rooms).every((k) => !roomDef(k).levels || roomState(k).level > 0);
+
+function maybeEnding() {
+  if (inv.lodge.ended || !allRestored()) return;
+  inv.lodge.ended = true; inv.save();
+  state = 'ending'; endT = 0;
+  setTimeout(() => audio.play('fanfare'), 600);
+}
+
+const endBtn = () => button(screen.width / 2 - 170, screen.height - 170, 340, 84, 'KEEP FISHING', { fontSize: 30, stroke: CONFIG.colors.good });
+
+function updateEnding(dt) {
+  endT += dt;
+  const tap = input.tapped;
+  if (!tap) return;
+  input.consumeTap();
+  if (endT > 7 && hit(endBtn(), tap)) { state = 'explore'; audio.play('powerup'); fx.screenText('Grandpa would be proud.', CONFIG.colors.accent, 34); }
+  else if (endT < 7) endT = Math.max(endT, 7);   // tap to skip ahead
+}
+
+function drawEnding(ctx) {
+  const { width: w, height: h } = screen;
+  const k = Math.min(1, endT / 2);
+  // dusk sky, lake, grass
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.34);
+  sky.addColorStop(0, '#2c2357'); sky.addColorStop(0.6, '#d9688a'); sky.addColorStop(1, '#ffb36b');
+  ctx.globalAlpha = k; ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.34);
+  ctx.fillStyle = '#3d5f8f'; ctx.fillRect(0, h * 0.32, w, h * 0.1);
+  ctx.fillStyle = 'rgba(255,190,120,.5)'; for (let i = 0; i < 7; i++) ctx.fillRect(w * 0.5 - 60 + Math.sin(endT + i) * 30, h * 0.33 + i * 10, 120 - i * 12, 3);
+  ctx.fillStyle = '#4f7d45'; ctx.fillRect(0, h * 0.42, w, h);
+  ctx.globalAlpha = 1;
+  // the lodge, lit up and full of people
+  ctx.save();
+  const s = Math.min(1.35, (w - 40) / 520);
+  ctx.globalAlpha = k;
+  ctx.translate(w / 2 - 230 * s, h * 0.46); ctx.scale(s, s);
+  drawLodgeArt(ctx, 0, 0, { tackle: roomStyle('tackle'), boathouse: true, aquarium: true, cafe: true, fish: aquariumFish().map((x) => CONFIG.species[x]?.color).filter(Boolean), notes: 0 }, t);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // evening tint + fireflies
+  ctx.fillStyle = `rgba(40,20,70,${0.25 * k})`; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) {
+    const fx2 = (i * 131 + Math.sin(t * 0.7 + i) * 40) % w, fy = h * 0.4 + ((i * 77) % (h * 0.5)) + Math.cos(t + i) * 20;
+    ctx.globalAlpha = k * (0.4 + 0.6 * Math.max(0, Math.sin(t * 2 + i * 1.7)));
+    ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.arc(fx2, fy, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // the last note
+  const n = Math.min(1, Math.max(0, (endT - 2) / 1.5));
+  if (n > 0) {
+    const lines = CONFIG.lodge.ending;
+    text(ctx, lines[0], w / 2, h * 0.07, { size: 22, weight: 800, color: '#fff4dc', stroke: 5, strokeColor: '#2c2357', alpha: n, maxWidth: w - 60 });
+    const x = 50, y = h * 0.1, pw = w - 100;
+    ctx.globalAlpha = n;
+    ctx.save(); ctx.translate(w / 2, y); ctx.rotate(-0.01); ctx.translate(-w / 2, -y);
+    ctx.font = `700 24px ${CONFIG.font}`;
+    const wrapped = [];
+    lines.slice(1).forEach((para, i) => { const last = i >= lines.length - 3; for (const ln of wrapText(ctx, para, pw - 80, 24)) wrapped.push({ ln, last }); wrapped.push(null); });
+    const ph = 50 + wrapped.length * 31;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; roundRect(ctx, x + 8, y + 10, pw, ph, 10); ctx.fill();
+    ctx.fillStyle = '#f3e6c8'; roundRect(ctx, x, y, pw, ph, 10); ctx.fill();
+    let ly = y + 40;
+    for (const it of wrapped) { if (it) text(ctx, it.ln, it.last ? x + pw - 40 : x + 40, ly, { size: 24, weight: 700, align: it.last ? 'right' : 'left', color: '#4a3622' }); ly += it ? 31 : 12; }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  if (endT > 5.5) {
+    const e = Math.min(1, (endT - 5.5) / 1.2);
+    text(ctx, 'THE END', w / 2, h - 300, { size: 64, weight: 900, color: '#ffd35c', stroke: 8, strokeColor: '#2c2357', alpha: e });
+    text(ctx, 'Thanks for playing Tight Lines', w / 2, h - 236, { size: 24, weight: 800, color: '#fff4dc', stroke: 5, strokeColor: '#2c2357', alpha: e });
+  }
+  if (endT > 7) drawButton(ctx, endBtn());
 }
 
 // ---------------- Grandpa's letter (first run) ----------------

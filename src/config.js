@@ -6,7 +6,7 @@
 
 export const CONFIG = {
   title: 'TIGHT LINES',          // working title
-  tagline: 'Tap to start fishing',
+  tagline: 'A cozy fishing game',
 
   orientation: 'portrait',
   landscapeSize: { width: 1280, height: 720 },
@@ -315,6 +315,23 @@ export const CONFIG = {
     villagerSpeed: 0.35,   // how lively the locals wander
     villagerShirts: ['#e98aa4', '#7cc576', '#8fb8ff', '#f2c94c', '#c79bf2'],
     villagerHair: ['#6b4a2e', '#e8c36a', '#3b2a20', '#c46a3a', '#9a9a9a'],
+    // The last note, found when every room is restored
+    ending: [
+      'Tucked behind the last loose board, you find one more note.',
+      'Kiddo,',
+      "If you're reading this, the lodge is full of life again. Lights on, guests on the porch, fish in the tanks. I always figured you'd be the one to do it.",
+      "The fish are still out there. They always will be. Go say hello for me.",
+      'Tight lines,',
+      'Grandpa',
+    ],
+    howTo: [
+      'Tap to walk. Drag back and release to cast.',
+      'Wait for the bite (ignore the nibbles), then tap to hook it.',
+      'Hold to reel and keep the fish inside the green bar. Ease off when it gets tired.',
+      'KEEP good catches in your cooler. Locals, guests and rooms all want fish.',
+      "Restore Grandpa's lodge room by room: walk up to the front door.",
+      'Read the PAPER for tournaments. Win your way to new lakes and legends.',
+    ],
     letter: [
       'Kiddo,',
       "If you're reading this, the lodge is yours now. I know she's not much to look at anymore. The shop's been shut for years, the boathouse leaks, and the cabins are full of raccoons.",
@@ -367,7 +384,7 @@ export const CONFIG = {
       tackle: {
         name: 'Tackle Shop',
         levels: [
-          { cost: 120, bundle: [{ key: 'bluegill', n: 2 }, { key: 'perch', n: 1 }, { key: 'bass', n: 1, min: 1.5 }],
+          { cost: 150, bundle: [{ key: 'bluegill', n: 2 }, { key: 'perch', n: 1 }, { key: 'bass', n: 1, min: 1.5 }],
             unlocks: 'Crawfish, Stink Bait, Spinner, Graphite Rod, Big Cooler' },
           { cost: 1000, bundle: [{ key: 'walleye', n: 1 }, { key: 'pike', n: 1, min: 5 }, { group: 'bottom', n: 2, min: 6 }],
             unlocks: 'Pro Rod, Huge Cooler' },
@@ -382,7 +399,7 @@ export const CONFIG = {
         name: 'Boathouse', requires: { tackle: 1 },
         blurb: 'Your own boat at every lake, plus boat gear.',
         levels: [
-          { cost: 350, bundle: [{ key: 'catfish', n: 1, min: 3 }, { key: 'bass', n: 2, min: 2 }, { key: 'crappie', n: 2 }],
+          { cost: 450, bundle: [{ key: 'catfish', n: 1, min: 3 }, { key: 'bass', n: 2, min: 2 }, { key: 'crappie', n: 2 }],
             unlocks: 'Your own row boat at every lake, boat gear in the shop' },
         ],
       },
@@ -390,7 +407,7 @@ export const CONFIG = {
         name: 'Aquarium & Trophy Wall', requires: { boathouse: 1 },
         blurb: 'Stock tanks with live catches. Hang your legends on the wall.',
         levels: [
-          { cost: 500, bundle: [{ key: 'pike', n: 1, min: 3 }, { key: 'walleye', n: 1 }, { key: 'trout', n: 1 }],
+          { cost: 650, bundle: [{ key: 'pike', n: 1, min: 3 }, { key: 'walleye', n: 1 }, { key: 'trout', n: 1 }],
             unlocks: 'Fish tanks to stock (each full tank gives a perk) + the Trophy Wall' },
         ],
       },
@@ -399,7 +416,7 @@ export const CONFIG = {
         blurb: 'Guests come to stay, and they all want fish.',
         cabins: [0, 2, 3],   // guests at once, by level
         levels: [
-          { cost: 700, bundle: [{ group: 'panfish', n: 4 }, { key: 'catfish', n: 2 }, { key: 'trout', n: 1 }],
+          { cost: 900, bundle: [{ group: 'panfish', n: 4 }, { key: 'catfish', n: 2 }, { key: 'trout', n: 1 }],
             unlocks: 'Guests come to stay (2 cabins)' },
           { cost: 1800, bundle: [{ key: 'walleye', n: 2, min: 4 }, { key: 'pike', n: 1, min: 8 }, { group: 'bottom', n: 2, min: 10 }],
             unlocks: 'A third cabin (3 guests at once)' },
