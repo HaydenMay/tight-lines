@@ -1,0 +1,43 @@
+# Pushes the game to https://haydenmay.itch.io/tight-lines on every push to main.
+# Needs a repo secret named BUTLER_API_KEY (itch.io → Settings → API keys).
+# Without the secret the job just skips the upload.
+name: Push to itch.io
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: itch
+  cancel-in-progress: true
+
+jobs:
+  butler:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: haydenmay/tight-lines:html5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Collect the game files
+        run: |
+          mkdir -p dist/web
+          cp -r index.html style.css src assets dist/web/
+
+      - name: No API key yet
+        if: env.BUTLER_API_KEY == ''
+        run: echo "::notice::BUTLER_API_KEY secret is not set, so nothing was uploaded to itch."
+
+      - name: Install butler
+        if: env.BUTLER_API_KEY != ''
+        run: |
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          ./butler-bin/butler -V
+
+      - name: Push to itch.io
+        if: env.BUTLER_API_KEY != ''
+        run: ./butler-bin/butler push dist/web "$ITCH_TARGET" --userversion "$(date +%Y.%m.%d)-${GITHUB_SHA::7}"
