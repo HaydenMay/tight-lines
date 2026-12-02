@@ -1188,13 +1188,15 @@ function maybeEnding() {
   setTimeout(() => audio.play('fanfare'), 600);
 }
 
-const endBtn = () => button(screen.width / 2 - 170, screen.height - 170, 340, 84, 'KEEP FISHING', { fontSize: 30, stroke: CONFIG.colors.good });
+const endBtn = () => button(screen.width / 2 - 170, screen.height - 196, 340, 84, 'KEEP FISHING', { fontSize: 30, stroke: CONFIG.colors.good });
+const tipBtn = () => button(screen.width / 2 - 130, screen.height - 96, 260, 58, 'LEAVE A TIP ♥', { fontSize: 22, stroke: '#ff8fa3' });
 
 function updateEnding(dt) {
   endT += dt;
   const tap = input.tapped;
   if (!tap) return;
   input.consumeTap();
+  if (endT > 7 && CONFIG.lodge.tipUrl && hit(tipBtn(), tap)) { try { window.open(CONFIG.lodge.tipUrl, '_blank'); } catch { /* blocked */ } audio.play('coin'); return; }
   if (endT > 7 && hit(endBtn(), tap)) { state = 'explore'; audio.play('powerup'); fx.screenText('Grandpa would be proud.', CONFIG.colors.accent, 34); }
   else if (endT < 7) endT = Math.max(endT, 7);   // tap to skip ahead
 }
@@ -1237,7 +1239,7 @@ function drawEnding(ctx) {
     ctx.font = `700 24px ${CONFIG.font}`;
     const wrapped = [];
     lines.slice(1).forEach((para, i) => { const last = i >= lines.length - 3; for (const ln of wrapText(ctx, para, pw - 80, 24)) wrapped.push({ ln, last }); wrapped.push(null); });
-    const ph = 50 + wrapped.length * 31;
+    const ph = 30 + wrapped.reduce((s, it) => s + (it ? 31 : 12), 0);
     ctx.fillStyle = 'rgba(0,0,0,.3)'; roundRect(ctx, x + 8, y + 10, pw, ph, 10); ctx.fill();
     ctx.fillStyle = '#f3e6c8'; roundRect(ctx, x, y, pw, ph, 10); ctx.fill();
     let ly = y + 40;
@@ -1247,10 +1249,11 @@ function drawEnding(ctx) {
   }
   if (endT > 5.5) {
     const e = Math.min(1, (endT - 5.5) / 1.2);
-    text(ctx, 'THE END', w / 2, h - 300, { size: 64, weight: 900, color: '#ffd35c', stroke: 8, strokeColor: '#2c2357', alpha: e });
-    text(ctx, 'Thanks for playing Tight Lines', w / 2, h - 236, { size: 24, weight: 800, color: '#fff4dc', stroke: 5, strokeColor: '#2c2357', alpha: e });
+    text(ctx, 'THE END', w / 2, h - 340, { size: 64, weight: 900, color: '#ffd35c', stroke: 8, strokeColor: '#2c2357', alpha: e });
+    text(ctx, 'Thanks for playing Tight Lines', w / 2, h - 280, { size: 24, weight: 800, color: '#fff4dc', stroke: 5, strokeColor: '#2c2357', alpha: e });
+    if (CONFIG.lodge.tipText) text(ctx, CONFIG.lodge.tipText, w / 2, h - 240, { size: 19, weight: 700, color: '#ffd1dc', stroke: 4, strokeColor: '#2c2357', alpha: e, maxWidth: w - 60 });
   }
-  if (endT > 7) drawButton(ctx, endBtn());
+  if (endT > 7) { drawButton(ctx, endBtn()); if (CONFIG.lodge.tipUrl) drawButton(ctx, tipBtn()); }
 }
 
 // ---------------- Grandpa's letter (first run) ----------------

@@ -315,6 +315,9 @@ export const CONFIG = {
     villagerSpeed: 0.35,   // how lively the locals wander
     villagerShirts: ['#e98aa4', '#7cc576', '#8fb8ff', '#f2c94c', '#c79bf2'],
     villagerHair: ['#6b4a2e', '#e8c36a', '#3b2a20', '#c46a3a', '#9a9a9a'],
+    // Shown on the ending screen (set tipUrl to '' to hide the tip button)
+    tipText: 'Enjoyed Tight Lines? A tip on itch helps a ton.',
+    tipUrl: 'https://haydenmay.itch.io/tight-lines/purchase',
     // The last note, found when every room is restored
     ending: [
       'Tucked behind the last loose board, you find one more note.',
